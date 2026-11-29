@@ -315,7 +315,7 @@ test("mobile home keeps the guest search above navigation and restores the query
   await home.getByRole("textbox").nth(0).fill("Mechanical");
   await home.getByRole("textbox").nth(1).fill("Jubail");
   await page.locator("[data-toggle-locale]").click();
-  await expect(home.getByRole("heading")).toHaveText("Find a job in Saudi Arabia");
+  await expect(home.getByRole("heading", { level: 1 })).toHaveText("Find a job in Saudi Arabia");
   await expect(home.getByRole("textbox").nth(0)).toHaveValue("Mechanical");
   await submit.click();
   await expect(page).toHaveURL(/view=browse.*q=Mechanical.*city=Jubail/);
@@ -341,4 +341,44 @@ test("mobile home promotes one next action for a ready résumé or existing save
   await home.locator(".primary").click();
   await expect(page).toHaveURL(new RegExp("/jobs/" + saved.id + "$"));
   await expect(page.locator("main")).toContainText(saved.title);
+});
+
+test("home action cards fit phones and desktops and open the guest workflows", async ({ page }) => {
+  await workspace(page, false);
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.goto("/");
+  const cards = page.locator(".home-workflow .action-card");
+  await expect(cards).toHaveCount(4);
+  const routes = ["/login?next=%2Faccount", "/jobs?view=browse", "/jobs?view=browse", "/results"];
+  for (const [index, route] of routes.entries()) {
+    const card = cards.nth(index);
+    const box = await card.boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(320);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    if (index) expect(box.y).toBeGreaterThan((await cards.nth(index - 1).boundingBox()).y);
+    await card.click();
+    await expect(page).toHaveURL(url => url.pathname + url.search === route);
+    await page.goBack();
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.locator("[data-toggle-locale]").click();
+  await expect(cards.first()).toContainText("Prepare your résumé");
+  const first = await cards.first().boundingBox();
+  const second = await cards.nth(1).boundingBox();
+  expect(first.y).toBe(second.y);
+  expect(first.x + first.width).toBeLessThan(second.x);
+  await cards.first().focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/login\?next=%2Faccount/);
+});
+
+test("a returning applicant can open a saved vacancy directly in the résumé editor", async ({ page }) => {
+  await workspace(page);
+  await page.goto("/app");
+  const workflow = page.locator(".home-workflow");
+  await expect(workflow.locator('a[href="/jobs?view=matches"]')).toContainText(profile.target_roles);
+  await workflow.locator('a[href$="tab=resume"]').click();
+  await expect(page.locator('[data-tab="resume"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("main h1")).toHaveText(saved.title);
 });

@@ -1,6 +1,6 @@
 .job-home {
   display: grid;
-  gap: 16px;
+  gap: clamp(20px, 3vw, 32px);
   align-content: start;
 }
 
@@ -51,11 +51,6 @@
   font-size: .875rem;
 }
 
-.job-home .home-next {
-  gap: 12px;
-  background: var(--surface-tint);
-}
-
 .job-home .home-next h2 {
   margin: 0;
   color: var(--ink);
@@ -68,7 +63,6 @@
   overflow-wrap: anywhere;
 }
 
-.job-home .home-links,
 .job-home .home-actions {
   display: flex;
   flex-wrap: wrap;
@@ -76,11 +70,53 @@
   gap: 8px;
 }
 
-.job-home .home-links .ghost {
-  padding-inline: 4px;
-  color: var(--ink-2);
-  text-decoration: underline;
-  text-underline-offset: .25em;
+.job-home .home-search {
+  background: linear-gradient(145deg, var(--surface-tint), var(--surface) 80%);
+  border-block-start: 3px solid var(--teal);
+}
+
+.job-home .home-next {
+  gap: 12px;
+  background: var(--surface);
+  border-inline-start: 3px solid var(--teal);
+  border-radius: var(--radius);
+  padding: 14px;
+}
+
+.job-home .home-workflow {
+  display: grid;
+  gap: 12px;
+}
+
+.job-home .home-workflow h2 {
+  margin: 0;
+  font-size: clamp(1.12rem, 2vw, 1.5rem);
+  color: var(--ink);
+}
+
+.job-home .action-card {
+  min-height: 76px;
+  padding: 14px;
+  gap: 12px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.job-home .action-card:hover,
+.job-home .action-card:focus-visible {
+  border-color: var(--teal);
+  background: var(--surface-tint);
+}
+
+.job-home .action-body strong { font-size: 1rem; }
+.job-home .action-body small { font-size: .85rem; line-height: 1.5; }
+.job-home .action-body { overflow-wrap: anywhere; }
+.job-home .home-chevron { display: flex; color: var(--teal-2); }
+.job-home .home-chevron svg { width: 17px; height: 17px; }
+
+@media (min-width: 640px) {
+  .job-home .action-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .job-home .action-card { padding: 18px; }
 }
 
 @media (max-width: 540px) {

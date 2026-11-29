@@ -1,6 +1,6 @@
 {
-  "current": 83,
-  "lastDescription": "Fill the résumé fields immediately after text input on mobile",
+  "current": 84,
+  "lastDescription": "Restore the four-action applicant home with responsive Arabic and English navigation",
   "lastAt": "2026-11-29",
   "history": [
     {
@@ -406,6 +406,11 @@
     {
       "n": 83,
       "description": "Fill the résumé fields immediately after text input on mobile",
+      "at": "2026-11-29"
+    },
+    {
+      "n": 84,
+      "description": "Restore the four-action applicant home with responsive Arabic and English navigation",
       "at": "2026-11-29"
     }
   ]
