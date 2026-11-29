@@ -9,6 +9,7 @@
  */
 
 import { CandidateAiError, candidateCompletion, resolveCandidateWriter, writerReceipt } from "./_candidate_ai.js";
+import { getPublicJob } from "./_public_jobs.js";
 import { requireProtectedRequest } from "./_security.js";
 
 export async function onRequestPost(context) {
@@ -21,6 +22,13 @@ export async function onRequestPost(context) {
 
     if (!job.id || !job.title || !job.employer) {
       return json({ error: "Missing job id, title, or employer.", code: "BAD_REQUEST" }, 400);
+    }
+    const publicId = payload.job?.public_id;
+    if (/^i-ksa-[a-z0-9]+-smartrecruiters-\d+$/u.test(publicId || "")) {
+      const official = await getPublicJob(context.env, publicId, true).catch(() => null);
+      if (official?.description && official.description.length > job.description.length) {
+        job.description = official.description;
+      }
     }
     if (letterCount(`${job.description} ${profile.target_job_brief}`) < 50) {
       return json({ error: "Paste the full posting or the target job's requirements before generating.", code: "JOB_DETAILS_REQUIRED" }, 400);

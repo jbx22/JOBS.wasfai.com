@@ -102,6 +102,7 @@ function publicQuery(filters = {}, asOf) {
     conditions.push("LOWER(sector) = " + bind(text("sector")));
   }
   if (asOf) conditions.push("REPLACE(discovered_at,' ','T') <= " + bind(asOf));
+  if (text("source_id")) conditions.push("source_id = " + bind(text("source_id")));
   if (filters.id) {
     conditions.push("id=" + bind(filters.id));
     conditions.push("kind=" + bind(filters.kind));
@@ -149,12 +150,12 @@ export async function countPublicJobs(env) {
   return countQuery(await publicDb(env), publicQuery());
 }
 
-export async function getPublicJob(env, publicId) {
+export async function getPublicJob(env, publicId, fullDescription = false) {
   if (typeof publicId !== "string" || !/^[ei]-.{1,180}$/.test(publicId)) return null;
   const jobs = await listPublicJobs(env, { id: publicId.slice(2), kind: publicId.startsWith("e-") ? "employer" : "ingested" }, 1);
   const job = jobs[0];
   if (!job) return null;
-  return { ...job, description: await selectedPostingDescription(job) };
+  return { ...job, description: await selectedPostingDescription(job, fullDescription) };
 }
 
 function paging(inputLimit, inputOffset, inputDate) {

@@ -1,7 +1,7 @@
 {
-  "current": 81,
-  "lastDescription": "Centralize OpenRouter connection, billing and model preferences in the bilingual user profile for résumé and writing tools",
-  "lastAt": "2026-11-24 15:56",
+  "current": 82,
+  "lastDescription": "Recover damaged résumé text, fill evidence-based profile fields and match qualifications to published jobs",
+  "lastAt": "2026-11-29",
   "history": [
     {
       "n": 1,
@@ -397,6 +397,11 @@
       "n": 81,
       "description": "Centralize OpenRouter connection, billing and model preferences in the bilingual user profile for résumé and writing tools",
       "at": "2026-11-24 15:56"
+    },
+    {
+      "n": 82,
+      "description": "Recover damaged résumé text, fill evidence-based profile fields and match qualifications to published jobs",
+      "at": "2026-11-29"
     }
   ]
 }

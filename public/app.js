@@ -752,7 +752,8 @@ async function importProfileResume(file, savedFile = null) {
     const message = error.code === "SAVED_FILE_UNAVAILABLE"
       ? "تعذر تنزيل ملف السيرة المحفوظ. أعد رفع الملف من جهازك."
       : error.code === "RESUME_CHANGED" ? resumeCoachError("RESUME_CHANGED") : resumeExtractionErrorMessage(error);
-    state.action = { pending: "", message: "", error: message };
+    const kept = !savedFile && originalResumeReady() ? accountLabel(" ما زالت السيرة السابقة هي المستخدمة.", " Your previous résumé is still in use.") : "";
+    state.action = { pending: "", message: "", error: message + kept };
   } finally {
     state.resumeImportPending = false;
     render();
@@ -1019,6 +1020,17 @@ function applyResumeSignalsFromText(text, preserveEdits = false) {
     display_name: signals.display_name || state.session?.user?.name || "",
     resume_text: text,
   };
+}
+
+function fillMissingProfileFields(signals) {
+  let changed = false;
+  for (const key of [...RESUME_DERIVED_FIELDS, "target_locations", "resume_regions"]) {
+    if (!state.profile[key]?.trim() && !state.profile.resume_edited_fields?.includes(key) && signals?.[key]) {
+      state.profile[key] = signals[key];
+      changed = true;
+    }
+  }
+  if (changed) saveLocalProfile(state.profile);
 }
 
 function jobById(id) {
@@ -1355,7 +1367,7 @@ function targetJobOptions(jobs, selected = "") {
     `<option value="${esc(job.id)}" ${job.id === selected ? "selected" : ""}>${esc(job.title)} · ${esc(job.employer)}</option>`).join("");
 }
 
-const SEARCH_FIELDS = ["q", "city", "profession", "min_salary", "experience", "sector"];
+const SEARCH_FIELDS = ["q", "city", "profession", "min_salary", "experience", "sector", "source_id"];
 
 function defaultJobSearchMode() {
   let previous = "";
@@ -1394,6 +1406,7 @@ function jobSearchForm(mode, filters, compact = false, submitStyle = "primary") 
   const field = (key, label, type = "text") => `<label class="field">${label}<input type="${type}" name="${key}" value="${esc(filters[key] || "")}" ${type === "number" ? 'min="0" step="1"' : 'maxlength="180"'} /></label>`;
   const expanded = ["profession", "min_salary", "experience", "sector"].some(key => filters[key]);
   return `<form class="form vacancy-search" data-vacancy-filters="${mode}">
+    ${filters.source_id ? '<input type="hidden" name="source_id" value="' + esc(filters.source_id) + '" />' : ""}
     <div class="vacancy-search-fields">${field("q", en ? "Job title, keyword or employer" : "المسمى أو الكلمة أو جهة العمل")}
     ${field("city", en ? "City or location" : "المدينة أو الموقع")}</div>
     ${compact ? "" : `<details class="vacancy-filters" ${expanded ? "open" : ""}><summary>${en ? "More filters" : "مرشحات إضافية"}</summary>
@@ -1466,7 +1479,6 @@ function refreshTargetChoices() {
     selector.innerHTML = targetJobOptions(targets);
     if (targets.some(job => job.id === current)) selector.value = current;
     selector.form.hidden = !targets.length;
-    document.querySelector("[data-find-coach-job]").hidden = Boolean(targets.length);
   }
 }
 
@@ -1978,9 +1990,10 @@ function sourceCardHtml(s) {
   return `<div class="kvs">
     <div>
       <h4>${esc(s.label)}</h4>
-      <p>${esc(s.region || "مخصص")} · ${s.job_count || 0} وظائف · ${esc(connectorModeLabel(s.connector_mode))}</p>
+      <p>${esc(s.region || "مخصص")} · ${esc(s.job_count || 0)} في سجل المصدر · ${esc(connectorModeLabel(s.connector_mode))}</p>
     </div>
     <div class="right">
+      ${s.central ? '<a class="btn outline sm" href="' + esc(searchUrl("browse", { source_id: s.id })) + '">عرض الشواغر المنشورة</a>' : ""}
       <span class="badge muted">${esc(quality)}</span>
       <span class="badge ${s.enabled ? "" : "muted"}">${s.enabled ? "مفعل" : "يحتاج إعداد"}</span>
     </div>
@@ -2387,7 +2400,7 @@ function renderAccount() {
   const saved = state.resumeFile;
   const disabled = state.resumeImportPending ? "disabled" : "";
   const matchApproved = masterResumeReady();
-  const preferencesOpen = document.querySelector("[data-search-preferences]")?.open;
+  const preferencesOpen = document.querySelector("[data-search-preferences]")?.open ?? ready;
   const originalOpen = document.querySelector("[data-review-original]")?.open;
   const fields = [
     ["target_roles", t("المسميات الوظيفية المستهدفة", "Target job titles")],
@@ -2446,6 +2459,7 @@ function renderAccount() {
         <h2 id="resume-matches-heading">${t("وظائف تناسب سيرتي", "Jobs matching my résumé")}</h2>
         <button class="btn primary" data-approve-uploaded-resume ${ready && !disabled ? "" : "disabled"} ${matchApproved ? "hidden" : ""}>${iconSearch()} ${t("اعتماد السيرة الأصلية وعرض الوظائف", "Use my original résumé and find matches")}</button>
         <button class="btn primary" data-search-approved-jobs ${matchApproved ? "" : "hidden"}>${iconSearch()} ${t("عرض الوظائف المطابقة", "View matching jobs")}</button>
+        <a class="btn outline" href="/jobs?view=browse">${t("تصفح جميع الوظائف المنشورة", "Browse all published vacancies")}</a>
       </section>
 
       <details class="section-block account-panel" data-search-preferences data-profile-summary ${preferencesOpen ? "open" : ""}>
@@ -2529,7 +2543,7 @@ function renderResumeCoach() {
         ${aiActionOptions("target", "deepseek")}
         <button class="btn outline" type="submit" ${ready && signedIn && !state.jobWriterPending && !aiBlocked() ? "" : "disabled"}>${iconSpark()} ${t("إنشاء سيرة لهذه الوظيفة", "Generate résumé for this job")}</button>
       </form>
-      <button class="btn outline" data-find-coach-job data-nav="/jobs" ${jobs.length ? "hidden" : ""}>${t("اختيار وظيفة لتخصيص السيرة", "Choose a job to tailor my résumé")}</button>
+      <button class="btn outline" data-find-coach-job data-nav="/jobs?view=browse">${t("اختيار وظيفة من دليل الشواغر", "Choose a vacancy from the catalogue")}</button>
     </div>
   </section>`;
 }
@@ -3409,6 +3423,7 @@ function setupEvents() {
       state.resumeCoachPending = false;
       state.action.context = "resume-coach";
       if (coach) {
+        fillMissingProfileFields(coach.source_profile);
         state.resumeCoach = coach;
         state.approvedMasterResume = false;
         saveLocalAiWriterState();
@@ -3601,6 +3616,16 @@ function setupEvents() {
         saveLocalAiWriterState();
       }
     });
+  });
+
+  document.querySelector("[data-original-resume]")?.addEventListener("change", event => {
+    const value = event.target.value;
+    if (!readableResumeText(value)) return;
+    applyResumeSignalsFromText(value);
+    saveLocalProfile(state.profile);
+    for (const field of document.querySelectorAll("[data-profile-summary] [data-profile-field]")) {
+      field.value = state.profile[field.dataset.profileField] || "";
+    }
   });
 
   document.querySelectorAll("[data-resume-file]").forEach((input) => {
@@ -3887,6 +3912,9 @@ async function init() {
     }
   }
   await loadWorkspaceState();
+  if (originalResumeReady() && (workspaceOwner || guestSessionVerified)) {
+    fillMissingProfileFields(inferResumeSignals(state.profile.resume_text));
+  }
   if (!AI_WRITER_MODELS.some(model => model.id === state.aiWriterModel)) state.aiWriterModel = "deepseek";
   const returnUrl = new URL(location.href);
   const isProviderReturn = ["/account", "/profile"].includes(returnUrl.pathname.replace(/\/$/, "")) && returnUrl.searchParams.has("openrouter");

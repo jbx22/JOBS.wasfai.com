@@ -160,7 +160,7 @@ async function needsOcr(page, text, items, ops) {
       scaleArea *= Math.abs(a * d - b * c);
     }
     if (imageOps.has(op) && (scaleArea >= area * 0.20 || !quality.usefulWords)) return true;
-    if (!text && op === ops.constructPath) return true;
+    if (!quality.readable && op === ops.constructPath) return true;
   }
   return false;
 }

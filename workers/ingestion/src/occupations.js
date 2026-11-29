@@ -79,6 +79,8 @@ export function roleEvidence(role, { title, field, technical, concreteSkills, ta
     return concreteSkills && !field ? "transfer" : "";
   }
   // These titles name the actual technical work even when the employer uses a different rank.
+  if (field === "physical" && /mechanical engineer|مهندس(?:ة)? ميكاني/u.test(role.term) &&
+      /\bmechanical\b/u.test(title) && /\binspector\b/u.test(title)) return "adjacent";
   if (field === "physical" && technical) {
     if (/mechanical engineer|مهندس(?:ة)? ميكاني/u.test(role.term) &&
         /\bmechanical design (?:lead|manager|specialist)\b|(?:رئيس|مدير|اخصائي) (?:قسم )?(?:ال)?تصميم (?:ال)?ميكانيكي/u.test(title)) return "adjacent";

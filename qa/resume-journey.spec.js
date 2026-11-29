@@ -224,6 +224,7 @@ test("mobile applicant pastes the original, reviews extracted preferences and re
   await expect(page.locator("[data-resume-coach]")).toBeEnabled();
   const preferences = page.locator("[data-search-preferences] > summary");
   await preferences.click();
+  await expect(page.getByLabel("Target job titles")).toHaveValue("Instrumentation Engineer");
   await page.getByRole("button", { name: "Extract profile details" }).click();
   await expect(page.getByLabel("Target job titles")).toBeFocused();
   await page.getByLabel("Target job titles").fill("Reliability engineer");

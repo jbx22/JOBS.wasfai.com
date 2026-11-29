@@ -27,7 +27,7 @@ function sectionExcerpt(raw) {
   return (excerpt.length > 320 ? excerpt.slice(0, 320).replace(/\s+\S*$/u, "") : excerpt) + "…";
 }
 
-function postingSummary(detail, id) {
+function postingSummary(detail, id, full) {
   if (String(detail?.id || "") !== id || (detail.visibility && detail.visibility !== "PUBLIC") ||
       (detail.location?.country && String(detail.location.country).toLowerCase() !== "sa") || detail.active === false) return "";
   const sections = detail.jobAd?.sections;
@@ -35,28 +35,29 @@ function postingSummary(detail, id) {
     const label = detail[field]?.label;
     return typeof label === "string" ? jobDescription(label).slice(0, 100) : "";
   }).filter((value, index, values) => value && values.indexOf(value) === index);
+  const section = full ? jobDescription : sectionExcerpt;
   return [
     metadata.join(" · "),
-    sectionExcerpt(sections?.jobDescription?.text),
-    sectionExcerpt(sections?.qualifications?.text),
+    section(sections?.jobDescription?.text),
+    section(sections?.qualifications?.text),
   ].filter(Boolean).join("\n\n");
 }
 
-export async function selectedPostingDescription(job) {
+export async function selectedPostingDescription(job, full = false) {
   const previous = String(job.description || "");
   if (previous && previous !== APPLY_NOTICE) return previous;
   const board = SMARTRECRUITERS_BOARDS.find(board => board.id === job.source_id);
   const id = publicPostingId(job, board);
   if (!id) return previous;
   const cache = globalThis.caches?.default;
-  const cacheKey = new Request(`https://jobs.wasfai.com/_cache/public-posting/v1/${board.slug}/${id}`);
+  const cacheKey = new Request(`https://jobs.wasfai.com/_cache/public-posting/v1/${full ? "tailoring/" : ""}${board.slug}/${id}`);
   const cached = await cache?.match(cacheKey).catch(() => null);
   if (cached) return (await cached.text()) || previous;
   let summary = "";
   try {
     const url = `https://api.smartrecruiters.com/v1/companies/${board.slug}/postings/${id}`;
     const payload = await fetchPublicPayload(url, /application\/json/, { official: true, timeoutMs: 3000 });
-    summary = postingSummary(JSON.parse(payload), id);
+    summary = postingSummary(JSON.parse(payload), id, full);
   } catch { /* The verified listing and its official link remain available during upstream outages. */ }
   if (cache) {
     await cache.put(cacheKey, new Response(summary, {
