@@ -4,6 +4,7 @@ Sequential snapshots of the project. Each version is a frozen copy of the source
 
 | Version | Date | Description |
 | --- | --- | --- |
+| jobs84 | 2026-11-29 | Restore the four-action applicant home with responsive Arabic and English navigation |
 | jobs83 | 2026-11-29 | Fill the résumé fields immediately after text input on mobile |
 | jobs82 | 2026-11-29 | Recover damaged résumé text, fill evidence-based profile fields and match qualifications to published jobs |
 | jobs81 | 2026-11-24 15:56 | Centralize OpenRouter connection, billing and model preferences in the bilingual user profile for résumé and writing tools |

@@ -1308,30 +1308,47 @@ function renderCommandHome() {
     </section>`;
   }
 
-  let secondary = "";
-  if (!signedIn) {
-    secondary = navLink("/login", en ? "Sign in to save jobs" : "سجّل الدخول لحفظ الوظائف", "ghost");
-  } else if (!hasResume) {
-    const existing = Boolean(state.profile?.resume_filename || state.profile?.resume_text);
-    secondary = navLink("/account", existing
-      ? (en ? "Review your résumé for job matching" : "راجع سيرتك للبحث عن وظائف مناسبة")
-      : (en ? "Add a résumé to find matches" : "أضف سيرتك للعثور على وظائف تناسبك"), "ghost");
-  } else if (!targetRoles) {
-    secondary = `<button class="btn ghost" data-edit-match-role>${en ? "Add your target job title" : "أضف المسمى الوظيفي المستهدف"}</button>`;
-  }
-  if (saved.length && !active.length) {
-    secondary += navLink(searchUrl("saved"), en ? "View saved jobs" : "اعرض الوظائف المحفوظة", "ghost");
-  }
+  const t = accountLabel;
+  const hasUpload = Boolean(state.profile?.resume_filename || state.profile?.resume_text);
+  const singleJob = active.length === 1 ? active[0] : null;
+  const tailorRoute = singleJob ? "/jobs/" + encodeURIComponent(singleJob.id) + "?tab=resume"
+    : searchUrl(active.length ? "saved" : "browse");
+  const followUpsDue = saved.filter(job => followUpState(job) === "due").length;
+  const card = (route, icon, title, detail) => `<a class="action-card" href="${esc(route)}" data-nav="${esc(route)}">
+    <span class="action-icon">${icon}</span>
+    <span class="action-body"><strong>${esc(title)}</strong><small>${esc(detail)}</small></span>
+    <span class="home-chevron icon-mirror" aria-hidden="true">${iconChevron()}</span>
+  </a>`;
+  const resumeCard = card(signedIn ? "/account" : "/login?next=%2Faccount", iconDoc(),
+    hasResume ? t("راجع سيرتك الذاتية", "Review your résumé") : t("جهّز سيرتك الذاتية", "Prepare your résumé"),
+    !signedIn ? t("سجّل الدخول لرفع سيرتك وتحسينها.", "Sign in to upload and improve your résumé.")
+      : hasUpload ? t("راجع الخبرات والمهارات المستخرجة من سيرتك.", "Review the experience and skills in your profile.")
+      : t("ارفع ملف السيرة أو الصق نصها للبدء.", "Upload a file or paste your résumé to get started."));
+  const jobsCard = targetRoles
+    ? card(searchUrl("matches"), iconList(), t("استعرض الوظائف المطابقة", "Explore your matches"), targetRoles)
+    : card(searchUrl("browse"), iconList(), t("تصفّح الوظائف المتاحة", "Browse open jobs"),
+      t("استعرض الإعلانات وصفِّها حسب المهنة والمدينة.", "Filter vacancies by profession and city."));
+  const tailorCard = card(tailorRoute, iconSpark(), t("خصّص سيرتك لوظيفة", "Tailor your résumé to a job"),
+    singleJob ? singleJob.title : active.length ? t("اختر من وظائفك المحفوظة لتخصيص السيرة وخطاب التقديم.", "Choose a saved job to tailor your résumé and cover letter.")
+      : t("اختر إعلانًا واحفظه لتخصيص السيرة وخطاب التقديم.", "Choose and save a vacancy to tailor your résumé and cover letter."));
+  const trackCard = card("/results", iconClock(), t("تابع طلبات التوظيف", "Track your applications"),
+    followUpsDue ? t(`متابعات مستحقة: ${followUpsDue}`, `Follow-ups due: ${followUpsDue}`)
+      : t("سجّل أين قدّمت وحدّد موعد المتابعة.", "Record where you applied and set a follow-up date."));
 
   const draft = history.state?.homeFilters || {};
   shell(
     `${banner()}<div class="section job-home">
       <section class="home-search" aria-labelledby="home-search-title">
-        <h1 id="home-search-title">${en ? "Find a job in Saudi Arabia" : "ابحث عن وظيفة في السعودية"}</h1>
+        <h1 id="home-search-title">${t("ابحث عن وظيفة في السعودية", "Find a job in Saudi Arabia")}</h1>
+        ${nextStep}
         ${jobSearchForm("browse", draft, true, nextStep ? "outline" : "primary")}
       </section>
-      ${nextStep}
-      ${secondary ? `<div class="home-links">${secondary}</div>` : ""}
+      <section class="home-workflow" aria-labelledby="home-workflow-title">
+        <h2 id="home-workflow-title">${t("من السيرة إلى التقديم", "From résumé to application")}</h2>
+        <div class="action-grid">${resumeCard}${jobsCard}${tailorCard}${trackCard}</div>
+      </section>
+      ${hasResume && !targetRoles ? `<button class="btn outline" data-edit-match-role>${t("أضف المسمى الوظيفي للمطابقة", "Add a target job title for matching")}</button>` : ""}
+      ${saved.length && !active.length ? navLink(searchUrl("saved"), t("اعرض الوظائف المحفوظة", "View saved jobs"), "outline") : ""}
     </div>`,
     { screen: "search" },
   );
