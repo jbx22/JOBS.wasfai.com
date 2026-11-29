@@ -48,7 +48,14 @@ export function assessResumeText(value) {
   // A single short Arabic technical term can consist entirely of uncommon letters. A whole
   // paragraph dominated by those sequences is typical of a damaged character map.
   const corruptArabic = arabicWords >= 6 && unusualArabicRuns > arabicWords * 0.65;
-  const broken = corruptArabic || fragmentary || (artifacts > 1 && artifacts > words * 0.23) || (suspect >= 2 && suspect > words * 0.35) ||
+  // A readable header can mask a broken body on the same PDF page.
+  const noisyLines = body.split(/\n/u).filter(line => {
+    const parts = line.trim().split(/\s+/u);
+    if (parts.length < 3) return false;
+    const debris = parts.filter(part => /^\p{L}$|^[.()·•]+$|^(\p{L})\1{2,}[\p{P}]*$/iu.test(part));
+    return debris.length >= 2 && debris.length / parts.length >= 0.7;
+  }).length;
+  const broken = noisyLines >= 3 || corruptArabic || fragmentary || (artifacts > 1 && artifacts > words * 0.23) || (suspect >= 2 && suspect > words * 0.35) ||
     (singles >= 6 && singles > words * 1.25) || (tokens.length >= 12 && distinct < 4) ||
     (visible >= 20 && (symbols > visible * 0.18 || (separators > visible * 0.34 && words < separators)));
   const score = Math.max(0, Math.min(100, Math.round(65 + Math.min(distinct, 20) -

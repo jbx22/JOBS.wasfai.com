@@ -24,3 +24,10 @@ test('coherent concise English and Arabic remain eligible without dates or a mat
     assert.equal(quality.readable, true, text); assert.equal(quality.damaged, false);
   }
 });
+
+test('a readable heading and email cannot validate a fragmented body', () => {
+  const text = ['Career summary and professional experience in account management',
+    'candidate@example.org', 'a PPP) f', '. . a', 'f . f'].join('\n');
+  assert.equal(assessResumeText(text).damaged, true);
+  assert.equal(assessResumeText(text).readable, false);
+});

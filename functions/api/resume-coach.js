@@ -39,7 +39,7 @@ export async function onRequestPost(context) {
     try {
       const writer = resolveCandidateWriter(context.env, payload, "resume-coach");
       const draft = await improveWithAi(context, access.user, writer, profile, sourceProfile);
-      return json({ ...draft, ...writerReceipt(writer), source_profile: sourceProfile });
+      return json({ ...draft, ...writerReceipt(writer) });
     } catch (error) {
       if (error instanceof CandidateAiError) return json({ ...error.toJSON(), source_profile: sourceProfile }, error.status);
       throw error;
@@ -93,6 +93,11 @@ function buildPrompt(profile) {
       ar_master_resume: "Arabic improved master resume with sections and bullets",
       en_master_resume: "English improved master resume with sections and bullets",
       improvements: ["specific changes made or still needed"],
+      profile_evidence: {
+        display_name: ["full name"], target_roles: ["stated role or career objective"], target_locations: ["explicit residence or preferred city"],
+        resume_skills: ["skills and tools"], resume_languages: ["stated languages"], resume_seniority: ["stated level"],
+        resume_regions: ["documented work markets"], resume_work_examples: ["complete factual achievement statements"],
+      },
       search_profile: {
         target_titles: ["job titles to search"],
         keywords: ["search keywords and ATS terms"],
@@ -102,6 +107,7 @@ function buildPrompt(profile) {
       approval_note: "short note telling the subscriber what to review before approving",
     },
     rules: [
+      "Extract profile_evidence as short verbatim passages from the original résumé in the original language. Return empty arrays for unknowns. Cover each supported field even if the résumé has no headings.",
       "Do not invent employers, degrees, certificates, dates, metrics, or tools.",
       "Treat target roles and regions as search preferences. Include skills and languages in the resumes only when supported by the source resume.",
       "Preserve the full work history, with each stated employer, title and dates, including earlier positions. Retain documented qualifications, certifications, projects, contact details the applicant included in the CV, tools, languages, quantities and results. Keep factual detail and chronology consistent in both languages.",
@@ -130,7 +136,13 @@ function validateCoach(raw, profile, sourceProfile) {
     const phrase = searchWords(value);
     return phrase && evidence.includes(" " + phrase + " ");
   });
+  const extracted = { ...sourceProfile };
+  for (const field of Object.keys(extracted)) {
+    if (!extracted[field]) extracted[field] = fromOriginal(raw.profile_evidence?.[field])
+      .join(field === "resume_work_examples" ? "\n" : ", ");
+  }
   return {
+    source_profile: extracted,
     ar_master_resume: ar,
     en_master_resume: en,
     improvements: cleanList(raw.improvements),

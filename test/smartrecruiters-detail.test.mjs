@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { onRequest as workspace } from "../functions/api/[[route]].js";
+import { getPublicJob } from "../functions/api/_public_jobs.js";
 import { onRequestGet } from "../functions/api/jobs/detail.js";
 import { SMARTRECRUITERS_BOARDS } from "../workers/ingestion/src/boards.js";
 import { gatewayFixture, testEnv } from "./helpers/gateway.mjs";
@@ -104,6 +105,10 @@ test("browsing makes no employer calls; selecting a vacancy fetches and caches i
   assert.deepEqual(upstream, [upstreamUrl(reference)]);
   assert.equal((await details(otherId)).status, 200);
   assert.deepEqual(upstream, [upstreamUrl(reference), upstreamUrl(other)]);
+  const full = await getPublicJob(testEnv, "i-" + id, true);
+  assert.match(full.description, /End-of-advert marker/);
+  assert.match(full.description, /PMP certification preferred/);
+  assert.equal((await (await details(id)).json()).description, enriched);
   assert.ok(ttls.length >= 2 && ttls.every(ttl => ttl > 0), "success cache entries must expire");
 });
 

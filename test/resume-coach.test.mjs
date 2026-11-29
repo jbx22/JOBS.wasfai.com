@@ -12,6 +12,7 @@ const drafts = {
   ar_master_resume: "الملخص المهني\nمنسق مستودع في الرياض. أدار عمليات جرد المخزون وتسوية الفروقات وتسجيل الشحنات الواردة. درّب الزملاء الجدد على إجراءات المناولة الآمنة.",
   en_master_resume: "Professional summary\nWarehouse coordinator in Riyadh with experience counting stock, reconciling inventory discrepancies, logging shipments and training new colleagues in safe handling.",
   search_profile: { target_titles: ["Warehouse coordinator"] },
+  profile_evidence: { resume_skills: ["stock counts", "unsubstantiated forklift licence"], target_locations: ["Riyadh"] },
 };
 
 function completion(content) {
@@ -47,6 +48,8 @@ test("signed-in résumé coaching uses DeepSeek Flash even with OpenAI configure
   assert.equal(data.ar_master_resume, drafts.ar_master_resume);
   assert.equal(data.en_master_resume, drafts.en_master_resume);
   assert.equal(data.search_profile.seniority, "");
+  assert.equal(data.source_profile.resume_skills, "stock counts");
+  assert.equal(data.source_profile.target_locations, "Riyadh");
   assert.ok(db.prepare("SELECT cost_usd FROM ai_usage WHERE status='ok'").get().cost_usd > 0);
 });
 

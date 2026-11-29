@@ -119,3 +119,20 @@ test('matches distinguish an unreadable résumé, missing title and a verified b
   const search = await (await browse({ q: 'مساعدة إدارية' })).json();
   assert.deepEqual(search.jobs.map(job => job.id), ['admin']);
 });
+
+test('a degree without a job title finds matching vacancies and source counts open their own listings', async t => {
+  const { add, addUser } = catalog(t);
+  const tester = { sub: 'degree-only', email: 'candidate@example.org', name: 'Test Candidate' };
+  addUser('active', tester);
+  add('inspection', { title: 'Mechanical Inspector' });
+  add('design', { source: 'b', title: 'Mechanical Design Lead' });
+  add('software', { source: 'b', title: 'Software Engineer' });
+  const profile = { resume_text: 'التعليم\nبكالوريوس الهندسة الميكانيكية\nمشروع تخرج في تصميم المضخات وتحليل اهتزاز المعدات' };
+  const result = await (await match(tester, { profile })).json();
+  assert.deepEqual(result.jobs.map(job => job.id).sort(), ['design', 'inspection']);
+  const first = await (await browse({ source_id: 'b', limit: 1 })).json();
+  assert.equal(first.total, 2);
+  const next = await (await browse({ source_id: 'b', limit: 1, offset: first.next_offset, as_of: first.as_of })).json();
+  assert.equal(next.total, 2);
+  assert.deepEqual([first.jobs[0].id, next.jobs[0].id].sort(), ['design', 'software']);
+});

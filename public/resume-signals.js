@@ -62,6 +62,25 @@ function roleInLines(lines) {
   return "";
 }
 
+// A documented major can supply a search preference when a résumé contains no job title.
+function degreeSearchRole(lines) {
+  const qualifications = lines.filter((line, i) =>
+    /\b(?:degree|bachelor|master|diploma|b\.?sc\.?|major)\b|بكالوريوس|بكالريوس|ماجستير|دبلوم|تخصص|خريج[ة]?|graduate in/iu.test(line) ||
+    /^(?:education|التعليم|المؤهل(?: العلمي)?|التخصص)\s*[:：]?$/iu.test(lines[i - 1] || ""));
+  const majors = [
+    [/mechanical engineering|هندسة ميكانيك|هندسه ميكانيك|الهندسة الميكانيك/iu, "Mechanical Engineer"],
+    [/electrical engineering|هندسة كهربا|الهندسة الكهربا/iu, "Electrical Engineer"],
+    [/civil engineering|هندسة مدني|الهندسة المدني/iu, "Civil Engineer"],
+    [/industrial engineering|هندسة صناعي|الهندسة الصناعي/iu, "Industrial Engineer"],
+    [/\baccounting\b|محاسبة/iu, "Accountant"],
+    [/human resources|موارد بشرية|الموارد البشرية/iu, "Human Resources Specialist"],
+    [/\bmarketing\b|تسويق/iu, "Marketing Specialist"],
+    [/\bnursing\b|تمريض/iu, "Nurse"],
+    [/\bchemistry\b|كيمياء/iu, "Chemist"],
+  ];
+  return majors.filter(([pattern]) => qualifications.some(line => pattern.test(line))).map(([, role]) => role).join(", ");
+}
+
 export function inferRoleFromResume(text) {
   return inferResumeSignals(text).target_roles;
 }
@@ -98,7 +117,11 @@ export function inferResumeSignals(text) {
   const result = Object.fromEntries(Object.entries(values).map(([key, items]) => [key,
     [...new Set(items)].join(key === "resume_work_examples" ? "\n" : ", ")]));
   if (!result.display_name) result.display_name = header.slice(0, 4).map(nameLine).find(Boolean) || "";
-  result.target_roles ||= roleInLines(header) || roleInLines(positions);
+  if (!result.target_roles) {
+    const role = roleInLines(header) || roleInLines(positions);
+    const graduate = /\b(?:student|graduate)\b|طالب[ة]?|خريج[ة]?/iu.test(role);
+    result.target_roles = (!role || graduate ? degreeSearchRole(lines) : "") || role;
+  }
   if (!result.target_locations) {
     const residence = header.map(line => line.match(/(?:\bbased in|(?:^|[|•])\s*location\s*[:：]|(?:^|\s)(?:أقيم في|مقيم[ة]? في))\s+([^|•.!?؟\n]{2,65})(?:[|•.!?؟]|$)/iu)?.[1]?.trim()).find(Boolean);
     if (residence) result.target_locations = residence;
