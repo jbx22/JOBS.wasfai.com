@@ -1,4 +1,4 @@
-const CACHE_NAME = "jobs-wasfai-v82";
+const CACHE_NAME = "jobs-wasfai-v83";
 const APP_SHELL = [
   "/",
   "/app",
