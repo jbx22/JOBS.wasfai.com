@@ -1,6 +1,6 @@
 {
-  "current": 82,
-  "lastDescription": "Recover damaged résumé text, fill evidence-based profile fields and match qualifications to published jobs",
+  "current": 83,
+  "lastDescription": "Fill the résumé fields immediately after text input on mobile",
   "lastAt": "2026-11-29",
   "history": [
     {
@@ -401,6 +401,11 @@
     {
       "n": 82,
       "description": "Recover damaged résumé text, fill evidence-based profile fields and match qualifications to published jobs",
+      "at": "2026-11-29"
+    },
+    {
+      "n": 83,
+      "description": "Fill the résumé fields immediately after text input on mobile",
       "at": "2026-11-29"
     }
   ]

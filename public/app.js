@@ -3587,6 +3587,16 @@ function setupEvents() {
         }
         resetResumeCoach();
         const ready = readableResumeText(e.target.value);
+        if (ready) {
+          applyResumeSignalsFromText(e.target.value);
+        } else {
+          for (const field of RESUME_DERIVED_FIELDS) {
+            if (!state.profile.resume_edited_fields?.includes(field)) state.profile[field] = "";
+          }
+        }
+        for (const field of document.querySelectorAll("[data-profile-summary] [data-profile-field]")) {
+          field.value = state.profile[field.dataset.profileField] || "";
+        }
         const damaged = !ready && Boolean(e.target.value.trim());
         const hint = document.querySelector("[data-source-recovery]");
         if (hint) { hint.hidden = !damaged; hint.textContent = resumeRecoveryMessage(); }
@@ -3616,16 +3626,6 @@ function setupEvents() {
         saveLocalAiWriterState();
       }
     });
-  });
-
-  document.querySelector("[data-original-resume]")?.addEventListener("change", event => {
-    const value = event.target.value;
-    if (!readableResumeText(value)) return;
-    applyResumeSignalsFromText(value);
-    saveLocalProfile(state.profile);
-    for (const field of document.querySelectorAll("[data-profile-summary] [data-profile-field]")) {
-      field.value = state.profile[field.dataset.profileField] || "";
-    }
   });
 
   document.querySelectorAll("[data-resume-file]").forEach((input) => {
