@@ -292,3 +292,38 @@ test("Arabic defaults to RTL and an Arabic Word résumé can be extracted, impro
   await expect.poll(() => trace.stored.masterResume?.ar).toBe(draft.ar_master_resume);
   expect(trace.coach.at(-1)).toMatchObject({ locale: "ar", profile: { resume_text: original } });
 });
+
+test.describe("mobile document editor", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("switches documents and languages without losing the current edit", async ({ page }) => {
+    const { trace } = await mockWorkspace(page, true);
+    trace.stored = {
+      profile: { display_name: "Sam Example", resume_text: source },
+      jobs: [job],
+      ghostwriter: { [job.id]: kit },
+    };
+    await page.goto("/jobs/" + job.id + "?tab=resume");
+    const editor = page.locator("[data-kit-editor]");
+    const visible = editor.locator("[data-kit-document]:visible");
+    await expect(visible).toHaveCount(1);
+    await expect(visible).toHaveAttribute("data-kit-document", "ar_resume");
+    await editor.getByRole("button", { name: "خطاب التقديم" }).tap();
+    await expect(visible).toHaveAttribute("data-kit-document", "ar_cover_letter");
+    await expect(visible).toHaveCSS("font-size", "16px");
+    await expect(visible).toHaveAttribute("dir", "rtl");
+    const revision = "إلى فريق التوظيف، أتقدم إلى الوظيفة بخبرتي في فحص أنظمة القياس.";
+    await visible.fill(revision);
+    await editor.getByRole("button", { name: "English" }).tap();
+    await expect(visible).toHaveAttribute("data-kit-document", "en_cover_letter");
+    await expect(visible).toHaveAttribute("dir", "ltr");
+    await expect(visible).toHaveValue(kit.en_cover_letter);
+    await editor.getByRole("button", { name: "العربية" }).tap();
+    await expect(visible).toHaveValue(revision);
+    await expect.poll(() => trace.stored.ghostwriter?.[job.id]?.ar_cover_letter).toBe(revision);
+    await editor.getByText("التحضير للمقابلة", { exact: true }).tap();
+    await expect(editor.getByText("تحضير بالعربية", { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(trace.errors).toEqual([]);
+  });
+});

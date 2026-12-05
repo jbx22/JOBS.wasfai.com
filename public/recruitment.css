@@ -50,3 +50,18 @@
 .catalogue-more[open] .recruitment-grid { padding-block: 8px; }
 .catalogue-form > .btn { justify-self: start; min-width: 120px; }
 @media (max-width: 600px) { .catalogue-form > .btn { justify-self: stretch; } }
+
+@media (max-width: 600px) and (min-height: 500px) {
+  .vacancy-content:not(:has(.vacancy-apply[open])) {
+    padding-block-end: calc(64px + env(safe-area-inset-bottom));
+  }
+  .vacancy-content:not(:has(.vacancy-apply[open])) .vacancy-save {
+    position: fixed;
+    inset-inline: 16px;
+    inset-block-end: calc(12px + env(safe-area-inset-bottom));
+    z-index: 30;
+    min-block-size: 48px;
+    box-shadow: var(--shadow-lg);
+    touch-action: manipulation;
+  }
+}

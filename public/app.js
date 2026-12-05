@@ -1221,6 +1221,25 @@ function brandLogo(className = "logo") {
   return `<img class="${esc(className)}" src="/brand-logo-192.png" alt="JOBS.wasfai.com" loading="eager" decoding="async" />`;
 }
 
+let jobNavigationObserver;
+function positionMobileJobAction() {
+  jobNavigationObserver?.disconnect();
+  const rootStyle = document.documentElement.style;
+  rootStyle.removeProperty("--job-navigation-height");
+  const nav = root.querySelector(".bottom-nav");
+  if (!nav || !root.querySelector(".job-mobile-action")) return;
+  const measure = () => {
+    const height = nav.getBoundingClientRect().height;
+    if (height) rootStyle.setProperty("--job-navigation-height", height + "px");
+    else rootStyle.removeProperty("--job-navigation-height");
+  };
+  measure();
+  if (typeof ResizeObserver === "function") {
+    jobNavigationObserver = new ResizeObserver(measure);
+    jobNavigationObserver.observe(nav);
+  }
+}
+
 function shell(content, options = {}) {
   const { showNav = true, topbar = null, screen = "" } = options;
   const previousContent = document.getElementById("workspace-content");
@@ -1240,6 +1259,7 @@ function shell(content, options = {}) {
   root.innerHTML = `<a class="skip-content" href="#workspace-content">${en ? "Skip to content" : "انتقل إلى المحتوى"}</a>
     <div class="phone${showNav ? "" : " standalone"}" data-screen="${esc(screen)}">${sideNav}${topbar || renderTopbar()}
       <main id="workspace-content" tabindex="-1">${content}</main>${bottomNav}</div>`;
+  positionMobileJobAction();
   setupEvents();
   if (hadContentFocus) document.getElementById("workspace-content").focus({ preventScroll: true });
   restoreReadingPosition();
@@ -1424,9 +1444,30 @@ function searchModes(active) {
     `<button class="chip ${active === mode ? "active" : ""}" data-nav="${searchUrl(mode)}" data-search-tab="${mode}" aria-pressed="${active === mode}">${label}</button>`).join("")}</nav>`;
 }
 
+function appliedSearchFilters(mode, filters) {
+  const t = accountLabel;
+  const labels = {
+    q: t("البحث", "Search"), city: t("المدينة", "City"), profession: t("المهنة", "Profession"),
+    min_salary: t("الراتب الأدنى", "Minimum salary"), experience: t("الخبرة", "Experience"),
+    sector: t("القطاع", "Sector"), source_id: t("المصدر", "Source"),
+  };
+  const chips = SEARCH_FIELDS.filter(key => filters[key]).map(key => {
+    const value = filters[key];
+    const label = key === "sector" && value === "government" ? t("حكومي سعودي", "Saudi government")
+      : key === "source_id" ? state.sources.find(source => source.id === value)?.label || value
+      : key === "min_salary" ? t(`${value} ر.س/شهر`, `${value} SAR/month`)
+      : key === "experience" ? t(`${value} سنوات`, `${value} years`) : value;
+    const href = searchUrl(mode, { ...filters, [key]: "" });
+    const remove = t("إزالة مرشح", "Remove filter");
+    return `<a class="chip applied-filter" href="${esc(href)}" data-nav="${esc(href)}"
+      aria-label="${esc([remove, labels[key], label].join(" · "))}"><bdi>${esc(label)}</bdi><span aria-hidden="true">×</span></a>`;
+  });
+  return chips.length ? `<div class="applied-filters" role="group" aria-label="${t("المرشحات المطبقة", "Applied filters")}">${chips.join("")}</div>` : "";
+}
+
 function jobSearchForm(mode, filters, compact = false, submitStyle = "primary") {
   const en = state.locale === "en";
-  const field = (key, label, type = "text") => `<label class="field">${label}<input type="${type}" name="${key}" value="${esc(filters[key] || "")}" ${type === "number" ? 'min="0" step="1"' : 'maxlength="180"'} /></label>`;
+  const field = (key, label, type = "text") => `<label class="field">${label}<input type="${type}" name="${key}" value="${esc(filters[key] || "")}" ${type === "number" ? 'min="0" step="1" inputmode="numeric"' : 'maxlength="180" enterkeyhint="search"'} /></label>`;
   const expanded = ["profession", "min_salary", "experience", "sector"].some(key => filters[key]);
   return `<form class="form vacancy-search" data-vacancy-filters="${mode}">
     ${filters.source_id ? '<input type="hidden" name="source_id" value="' + esc(filters.source_id) + '" />' : ""}
@@ -1527,10 +1568,11 @@ function publicJobCard(job, matched, selected = false) {
   const saveLabel = !signedIn ? (en ? "Sign in to save" : "سجّل الدخول للحفظ") : saved ? (en ? "Open saved job" : "فتح الوظيفة المحفوظة") : (en ? "Save and tailor CV and letter" : "حفظ وتخصيص السيرة والخطاب");
   const saveButton = `<button class="btn ${savePrimary ? "primary" : "ghost"}" data-open-search-job="${esc(job.public_id)}">${saveLabel}</button>`;
   const details = `<a class="btn ${savePrimary ? "ghost" : "primary"}" href="${esc(vacancyPageUrl(job.public_id))}">${en ? "Vacancy details" : "تفاصيل الإعلان"}</a>`;
-  return `<article class="card job-search-card"><div class="section-head"><h2><a href="${esc(vacancyPageUrl(job.public_id))}">${esc(job.title)}</a></h2>
+  return `<article class="card job-search-card"><div class="section-head job-card-title"><h2 dir="auto"><a href="${esc(vacancyPageUrl(job.public_id))}">${esc(job.title)}</a></h2>
     ${matched ? `<span class="tag teal">${esc(job.score)}% · ${en ? "match" : "تطابق"}</span>` : ""}</div>
-    <p>${esc([job.employer, job.location].filter(Boolean).join(" · "))}</p>
-    ${matched && evidence ? `<p class="muted tiny">${esc(evidence)}</p>` : ""}
+    <p class="job-card-employer" dir="auto">${esc([job.employer, job.location].filter(Boolean).join(" · "))}</p>
+    ${job.employment_type || job.posted_at ? `<p class="job-card-meta muted" dir="auto">${esc([job.employment_type, job.posted_at?.slice(0, 10)].filter(Boolean).join(" · "))}</p>` : ""}
+    ${matched && evidence ? `<p class="job-card-evidence" dir="auto">${esc(evidence)}</p>` : ""}
     ${matched && job.requirements_to_verify?.length ? `<p class="muted tiny">${en ? "Confirm" : "تحقق من المتطلب"} · ${esc(job.requirements_to_verify.join(", "))}</p>` : ""}
     <div class="job-card-actions">${savePrimary ? saveButton + details : details + saveButton}</div></article>`;
 }
@@ -1589,7 +1631,7 @@ function renderJobsList() {
     }
   }
   shell(`${banner()}<header class="section"><h1>${wanted ? (en ? "Selected vacancy" : "الإعلان المحدد") : matching ? (en ? "Résumé matches" : "وظائف تناسب سيرتي") : (en ? "Find a job" : "البحث عن وظيفة")}</h1></header>
-    ${searchModes(mode)}${wanted ? `<a class="job-back" href="/jobs?view=browse">${iconBack()} ${en ? "All vacancies" : "جميع الوظائف"}</a>` : `<section class="section">${jobSearchForm(mode, filters)}</section>`}<section class="section">${content}</section>`, { screen: "jobs-list" });
+    ${searchModes(mode)}${wanted ? `<a class="job-back" href="/jobs?view=browse">${iconBack()} ${en ? "All vacancies" : "جميع الوظائف"}</a>` : `<section class="section">${jobSearchForm(mode, filters)}</section>`}<section class="section job-search-results">${wanted ? "" : appliedSearchFilters(mode, filters)}${content}</section>`, { screen: "jobs-list" });
 }
 
 
@@ -1663,18 +1705,20 @@ function renderJobDetail(id) {
   const pkg = packageFor(job.id);
   const draft = draftFor(job.id);
   const kit = ghostwriterFor(job.id);
-  const destination = detailApplyLink(job, Boolean(state.approvedKits?.[job.id] && kit?.quality_review?.approved));
+  const approved = Boolean(state.approvedKits?.[job.id] && kit?.quality_review?.approved);
+  const tailorRoute = "/jobs/" + encodeURIComponent(job.id) + "?tab=resume";
+  const showTailor = tab === "overview" && state.session?.authenticated && !approved;
+  const tailorAction = showTailor ? `<a class="btn primary job-mobile-action" href="${tailorRoute}" data-nav="${tailorRoute}">${en
+    ? "Tailor my résumé and cover letter" : "خصّص سيرتي وخطاب التقديم"}</a>` : "";
+  const destination = detailApplyLink(job, approved);
   const applyLabel = destination?.portal ? (en ? "Apply on Wasfai" : "التقديم عبر وصفاي") : (en ? "Apply with employer" : "التقديم لدى جهة العمل");
-  const action = destination ? `<a class="btn ${tab === "overview" ? "primary" : "outline"}" data-vacancy-apply href="${esc(destination.url)}" ${destination.portal
+  const action = destination ? `<a class="btn ${tab === "overview" && !showTailor ? "primary job-mobile-action" : "outline"}" data-vacancy-apply href="${esc(destination.url)}" ${destination.portal
     ? state.approvedKits?.[job.id] && kit?.quality_review?.approved ? "data-portal-application" : ""
     : `data-employer-open="${esc(job.id)}" target="_blank" rel="noopener noreferrer"`}>
     ${applyLabel}${destination.portal ? "" : ` <span aria-hidden="true">↗</span><span class="job-sr-only">${en ? "(opens a new tab)" : "(يفتح في تبويب جديد)"}</span>`}</a>` : "";
   const related = sameSourceJobs(job, 3);
   const overview = `<section class="section-block"><h2>${en ? "Job description" : "وصف الوظيفة"}</h2>
     <p class="job-posting-text" dir="auto" data-official-job-description="${esc(job.id)}">${esc(job.description || (en ? "No description is available." : "لا يتوفر وصف لهذه الوظيفة."))}</p></section>
-    ${state.session?.authenticated && !state.approvedKits?.[job.id] ? `<a class="btn outline"
-      href="/jobs/${encodeURIComponent(job.id)}?tab=resume" data-nav="/jobs/${encodeURIComponent(job.id)}?tab=resume">${en
-        ? "Tailor my résumé and cover letter" : "خصّص سيرتي وخطاب التقديم"}</a>` : ""}
     ${!destination ? `<p class="muted" role="status">${en ? "No application link is available for this saved job." : "لا يتوفر رابط تقديم لهذه الوظيفة المحفوظة."}</p>` : ""}
     ${related.length ? `<section class="section-block"><h2>${en ? "Other saved jobs from this source" : "وظائف محفوظة أخرى من هذا المصدر"}</h2><ul class="job-related">${related.map(item => `<li><a href="/jobs/${encodeURIComponent(item.id)}" data-job="${esc(item.id)}">${esc(item.title)}</a> · ${esc(item.employer)}</li>`).join("")}</ul></section>` : ""}`;
   const match = `<section class="section-block"><div class="section-head tight"><h2>${en ? "Résumé fit" : "ملاءمة السيرة"}</h2>
@@ -1690,7 +1734,7 @@ function renderJobDetail(id) {
   shell(`${banner()}<div class="job-workspace">
     <a class="job-back" href="${esc(back)}" data-nav="${esc(back)}">${iconBack()} ${back.includes("view=saved") ? (en ? "Saved jobs" : "الوظائف المحفوظة") : (en ? "Search results" : "نتائج البحث")}</a>
     <header class="job-workspace-head"><div><h1 dir="auto">${esc(job.title)}</h1><p>${esc([job.employer, job.location].filter(Boolean).join(" · "))}</p>
-    ${job.employment_type || job.posted_at ? `<p class="muted tiny">${esc([job.employment_type, job.posted_at?.slice(0,10)].filter(Boolean).join(" · "))}</p>` : ""}</div>${action}</header>
+    ${job.employment_type || job.posted_at ? `<p class="muted tiny">${esc([job.employment_type, job.posted_at?.slice(0,10)].filter(Boolean).join(" · "))}</p>` : ""}</div>${tailorAction || action ? `<div class="job-detail-actions">${tailorAction}${action}</div>` : ""}</header>
     <nav data-job-tabs class="job-workspace-tabs" aria-label="${en ? "Saved job sections" : "أقسام الوظيفة المحفوظة"}">${Object.entries(tabs).map(([key, label]) => `<button type="button" data-tab="${key}" aria-pressed="${tab === key}" aria-controls="selected-job-panel">${label}</button>`).join("")}</nav>
     <div class="job-workspace-panel" id="selected-job-panel">${panels[tab] || overview}</div>
     <details class="job-manage"><summary>${en ? "Manage saved job" : "إدارة الوظيفة المحفوظة"}</summary><div class="row">
@@ -1721,6 +1765,32 @@ function buildSkillRows(job) {
     + (gaps ? `<p class="muted tiny">${english ? "Gaps" : "الفجوات"} · ${esc(gaps)}</p>` : "");
 }
 
+let kitView = { jobId: "", kind: "resume", locale: "" };
+
+function renderKitEditor(job, kit, approved) {
+  const t = accountLabel;
+  const { kind, locale } = kitView.jobId === job.id ? kitView : { kind: "resume", locale: "" };
+  const language = locale || (state.locale === "en" ? "en" : "ar");
+  const active = language + "_" + kind;
+  const select = (group, options, current) => options.map(([value, label]) =>
+    `<button type="button" class="chip" data-kit-switch="${group}" data-kit-value="${value}" aria-pressed="${current === value}">${label}</button>`).join("");
+  const documents = [
+    ["ar_resume", t("السيرة العربية", "Arabic résumé")], ["en_resume", t("السيرة الإنجليزية", "English résumé")],
+    ["ar_cover_letter", t("خطاب التقديم بالعربية", "Arabic cover letter")], ["en_cover_letter", t("خطاب التقديم بالإنجليزية", "English cover letter")],
+  ];
+  return `<section class="kit-editor" data-kit-editor="${esc(job.id)}" data-kit-kind="${kind}" data-kit-locale="${language}">
+    <div class="kit-switches">
+      <div role="group" aria-label="${t("المستند", "Document")}">${select("kind", [["resume", t("السيرة", "Résumé")], ["cover_letter", t("خطاب التقديم", "Cover letter")]], kind)}</div>
+      <div role="group" aria-label="${t("لغة المستند", "Document language")}">${select("locale", [["ar", "العربية"], ["en", "English"]], language)}</div>
+    </div>
+    <div class="ghostwriter-grid">${documents.map(([field, title]) => ghostDoc(title, kit[field], field, job.id, approved, active === field)).join("")}</div>
+    <details class="kit-interview"><summary>${t("التحضير للمقابلة", "Interview preparation")}</summary>
+      <div class="ghostwriter-grid">${ghostList(t("تحضير بالعربية", "Arabic interview prep"), kit.ar_interview_prep)}
+      ${ghostList(t("تحضير بالإنجليزية", "English interview prep"), kit.en_interview_prep)}</div>
+    </details>
+  </section>`;
+}
+
 function renderGhostwriterPanel(job, kit) {
   const en = state.locale === "en";
   const hasKit = Boolean(kit);
@@ -1743,22 +1813,15 @@ function renderGhostwriterPanel(job, kit) {
     </div>
     ${resumeReady ? "" : `<p class="muted">${en ? "Add your original résumé to prepare a tailored version." : "أضف سيرتك الأصلية لإعداد نسخة مخصّصة."}</p>`}
     <div class="ghostwriter-actions">
-      ${resumeReady && state.session?.authenticated ? `<button class="btn primary" data-ghostwriter="${esc(job.id)}" ${aiBlocked() || state.jobWriterPending ? "disabled" : ""}>${iconSpark()} ${hasKit ? (en ? "Regenerate application kit" : "إعادة إعداد حزمة التقديم") : (en ? "Generate application kit" : "إعداد حزمة التقديم")}</button>` : `<button class="btn primary" data-nav="${state.session?.authenticated ? "/account" : "/login"}">${state.session?.authenticated ? (en ? "Add original résumé" : "إضافة السيرة الأصلية") : (en ? "Sign in to tailor" : "تسجيل الدخول للتخصيص")}</button>`}
+      ${resumeReady && state.session?.authenticated ? `<button class="btn ${hasKit ? "outline" : "primary"}" data-ghostwriter="${esc(job.id)}" ${aiBlocked() || state.jobWriterPending ? "disabled" : ""}>${iconSpark()} ${hasKit ? (en ? "Regenerate application kit" : "إعادة إعداد حزمة التقديم") : (en ? "Generate application kit" : "إعداد حزمة التقديم")}</button>` : `<button class="btn primary" data-nav="${state.session?.authenticated ? "/account" : "/login"}">${state.session?.authenticated ? (en ? "Add original résumé" : "إضافة السيرة الأصلية") : (en ? "Sign in to tailor" : "تسجيل الدخول للتخصيص")}</button>`}
       ${resumeReady ? `<button class="btn outline" data-nav="/account">${iconUser()} ${en ? "Original résumé" : "السيرة الأصلية"}</button>` : ""}
       ${hasKit ? `<button class="btn outline" data-copy-ghostwriter="${esc(job.id)}">${iconDoc()} ${en ? "Copy kit" : "نسخ الحزمة"}</button>` : ""}
     </div>
     ${kit?.review_error_code && !kit.quality_review?.approved ? `<p class="account-note" role="status" data-ai-review-paused>${accountLabel("تم حفظ المسودة، ولم تكتمل مراجعتها.", "Your draft was saved. Its quality review did not finish.")} ${esc(personalErrorText(kit.review_error_code, state.locale))}</p>` : ""}
-    ${generatedAt ? `<p class="muted tiny">آخر توليد: ${esc(generatedAt)}</p>` : ""}
+    ${generatedAt ? `<p class="muted tiny">${accountLabel("آخر توليد", "Last generated")} · <bdi>${esc(generatedAt)}</bdi></p>` : ""}
     ${
       hasKit
-        ? `<div class="ghostwriter-grid">
-          ${ghostDoc("السيرة العربية", kit.ar_resume, "ar_resume", job.id, approved)}
-          ${ghostDoc("English resume", kit.en_resume, "en_resume", job.id, approved)}
-          ${ghostDoc("خطاب عربي", kit.ar_cover_letter, "ar_cover_letter", job.id, approved)}
-          ${ghostDoc("English cover letter", kit.en_cover_letter, "en_cover_letter", job.id, approved)}
-          ${ghostList("تحضير المقابلة", kit.ar_interview_prep)}
-          ${ghostList("Interview prep", kit.en_interview_prep)}
-        </div>
+        ? `${renderKitEditor(job, kit, approved)}
         ${renderRequirementReview(kit.quality_review, job.id)}
         <div class="ghostwriter-next">
           <strong>خطوات سريعة</strong>
@@ -1803,7 +1866,7 @@ function renderRequirementReview(review, jobId) {
 
 function renderApplicationPackageBlock(job, approved) {
   const destination = approved ? detailApplyLink(job, true) : null;
-  const apply = destination ? `<a class="btn primary" data-kit-apply="${esc(job.id)}" href="${esc(destination.url)}"
+  const apply = destination ? `<a class="btn primary job-mobile-action" data-kit-apply="${esc(job.id)}" href="${esc(destination.url)}"
     ${destination.portal ? 'data-portal-application' : `data-employer-open="${esc(job.id)}" target="_blank" rel="noopener noreferrer"`}>${destination.portal
       ? accountLabel("تابع التقديم بالمستندات المعتمدة", "Continue with approved documents")
       : accountLabel("افتح موقع صاحب العمل للتقديم", "Continue to the employer")}</a>` : "";
@@ -1910,19 +1973,21 @@ function masterDownloadButton(language, approved) {
   return `<button class="btn outline sm" data-export-master="${language}" ${ready ? "" : "disabled"}>${iconDoc()} ${state.locale === "en" ? "Download résumé" : "تنزيل السيرة"} (DOCX)</button>`;
 }
 
-function ghostDoc(title, body, field = "", jobId = "", approved = false) {
+function ghostDoc(title, body, field, jobId, approved, visible) {
+  const language = field.slice(0, 2);
   const resume = field.endsWith("_resume");
-  return `<article class="ghost-doc">
+  return `<article class="ghost-doc" data-kit-panel="${esc(field)}" ${visible ? "data-kit-current" : ""}>
     <h4>${esc(title)}</h4>
-    ${field ? `<textarea class="document-editor" data-kit-document="${esc(field)}" data-job-id="${esc(jobId)}" dir="${field.startsWith("ar_") ? "rtl" : "ltr"}" aria-label="${esc(title)}">${esc(body || "")}</textarea><small class="muted tiny">Edit this job-specific draft before approval. Changes are saved to this application only.</small>` : `<pre>${esc(body || "لم يتم التوليد بعد.")}</pre>`}
-    ${field ? `<button class="btn outline sm" data-export-kit="docx" data-export-document="${esc(field)}" data-job-id="${esc(jobId)}" ${approved ? "" : "disabled"}>${iconDoc()} ${resume
+    <textarea class="document-editor" data-kit-document="${esc(field)}" data-job-id="${esc(jobId)}" dir="${language === "ar" ? "rtl" : "ltr"}" lang="${language}" aria-label="${esc(title)}">${esc(body || "")}</textarea>
+    <small class="muted tiny">${accountLabel("عدّل المسودة قبل الاعتماد. تُحفظ التغييرات في هذا الطلب فقط.", "Edit before approval. Changes are saved to this application only.")}</small>
+    <button class="btn outline sm" data-export-kit="docx" data-export-document="${esc(field)}" data-job-id="${esc(jobId)}" ${approved ? "" : "disabled"}>${iconDoc()} ${resume
       ? accountLabel("تنزيل السيرة", "Download résumé")
-      : accountLabel("تنزيل خطاب التقديم", "Download cover letter")} (DOCX)</button>` : ""}
+      : accountLabel("تنزيل خطاب التقديم", "Download cover letter")} (DOCX)</button>
   </article>`;
 }
 
 function ghostList(title, items = []) {
-  const rows = items.length ? items : ["لم يتم التوليد بعد."];
+  const rows = items?.length ? items : [accountLabel("لم يتم التوليد بعد.", "Nothing generated yet.")];
   return `<article class="ghost-doc">
     <h4>${esc(title)}</h4>
     <ul>${rows.map((item) => `<li>${esc(item)}</li>`).join("")}</ul>
@@ -3285,6 +3350,26 @@ function setupEvents() {
       state.tailoringBriefs = { ...(state.tailoringBriefs || {}), [jobId]: e.target.value };
       invalidateApplicationReview(jobId);
       saveLocalAiWriterState();
+    });
+  });
+
+  document.querySelector("[data-kit-editor]")?.addEventListener("click", event => {
+    const button = event.target.closest("[data-kit-switch]");
+    if (!button) return;
+    const editor = event.currentTarget;
+    const isLocale = button.dataset.kitSwitch === "locale";
+    const kind = isLocale ? editor.dataset.kitKind : button.dataset.kitValue;
+    const language = isLocale ? button.dataset.kitValue : editor.dataset.kitLocale;
+    const previousLocale = kitView.jobId === editor.dataset.kitEditor ? kitView.locale : "";
+    kitView = { jobId: editor.dataset.kitEditor, kind, locale: isLocale ? language : previousLocale };
+    editor.dataset.kitKind = kind;
+    editor.dataset.kitLocale = language;
+    editor.querySelectorAll("[data-kit-switch]").forEach(control => {
+      const current = control.dataset.kitSwitch === "locale" ? language : kind;
+      control.setAttribute("aria-pressed", String(control.dataset.kitValue === current));
+    });
+    editor.querySelectorAll("[data-kit-panel]").forEach(panel => {
+      panel.toggleAttribute("data-kit-current", panel.dataset.kitPanel === language + "_" + kind);
     });
   });
 
