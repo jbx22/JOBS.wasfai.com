@@ -2590,3 +2590,17 @@ body[data-theme="dark"] .action-stat {
 .followup-row .due-label { color: var(--rose); }
 
 .source-help summary { cursor: pointer; min-height: 44px; align-content: center; color: var(--teal-2); font-weight: 700; }
+
+@media (max-width: 740px), (pointer: coarse) {
+  #workspace-content :is(.chip, .btn, .vacancy-filters summary, [data-source-interval]) {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+  }
+  #workspace-content .vacancy-filters summary {
+    width: fit-content;
+    align-content: center;
+    padding-inline: 8px;
+  }
+  #workspace-content .chips { gap: 8px; }
+  #workspace-content :is(.chip, .btn) { touch-action: manipulation; }
+}

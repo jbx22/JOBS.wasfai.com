@@ -4,6 +4,7 @@ Sequential snapshots of the project. Each version is a frozen copy of the source
 
 | Version | Date | Description |
 | --- | --- | --- |
+| jobs88 | 2026-12-05 | Improve mobile job discovery, touch actions and bilingual document editing |
 | jobs87 | 2026-12-05 | Open source vacancies directly and guide applicants from résumé matches to tailored documents |
 | jobs86 | 2026-12-05 | Carry vacancy-specific résumés and cover letters through application and follow-up |
 | jobs85 | 2026-12-05 | Keep Arabic as the default and repair Arabic résumé extraction, profile autofill and coaching |

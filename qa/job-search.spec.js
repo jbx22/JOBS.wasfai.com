@@ -398,3 +398,40 @@ test("Settings links to a board's published jobs and explains a zero count", asy
   await expect(sama.getByRole("link", { name: "موقع التوظيف الرسمي" })).toHaveAttribute("href", "https://careers.sama.gov.sa/search/");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test.describe("phone touch navigation", () => {
+  test.use({ viewport: { width: 320, height: 700 }, hasTouch: true, isMobile: true });
+
+  test("removes one active filter without clearing the others", async ({ page }) => {
+    const trace = await workspace(page, false);
+    await page.goto("/jobs?view=browse&q=Mechanical&city=Jubail&lang=en");
+    const filters = page.getByRole("group", { name: "Applied filters" });
+    const city = filters.getByRole("link", { name: /Remove filter · City · Jubail/ });
+    await expect(city).toBeVisible();
+    const button = await city.boundingBox();
+    expect(button.height).toBeGreaterThanOrEqual(44);
+    expect(button.width).toBeGreaterThanOrEqual(44);
+    await city.tap();
+    await expect(filters).toContainText("Mechanical");
+    await expect(city).toHaveCount(0);
+    await expect.poll(() => trace.browse.at(-1)?.city).toBeUndefined();
+    expect(trace.browse.at(-1).q).toBe("Mechanical");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+
+  test("keeps tailoring reachable above navigation and keeps the employer destination", async ({ page }) => {
+    const vacancy = { ...saved, source_url: "https://example.invalid/jobs/logistics" };
+    await workspace(page, true, profile, records, [vacancy]);
+    await page.goto("/jobs/" + vacancy.id + "?tab=overview&lang=en");
+    const action = page.getByRole("link", { name: "Tailor my résumé and cover letter" });
+    await expect(action).toBeVisible();
+    const nav = await page.locator(".bottom-nav").boundingBox();
+    const control = await action.boundingBox();
+    expect(control.height).toBeGreaterThanOrEqual(44);
+    expect(control.y + control.height).toBeLessThanOrEqual(nav.y);
+    await expect(page.locator("[data-vacancy-apply]")).toHaveAttribute("href", vacancy.source_url);
+    await action.tap();
+    await expect(page.locator('[data-tab="resume"]')).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("[data-ghostwriter]")).toBeVisible();
+  });
+});
