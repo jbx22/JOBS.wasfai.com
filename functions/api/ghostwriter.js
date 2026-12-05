@@ -9,7 +9,7 @@
  */
 
 import { CandidateAiError, candidateCompletion, resolveCandidateWriter, writerReceipt } from "./_candidate_ai.js";
-import { getPublicJob } from "./_public_jobs.js";
+import { getPublicJob, plainDescription } from "./_public_jobs.js";
 import { requireProtectedRequest } from "./_security.js";
 
 export async function onRequestPost(context) {
@@ -24,10 +24,15 @@ export async function onRequestPost(context) {
       return json({ error: "Missing job id, title, or employer.", code: "BAD_REQUEST" }, 400);
     }
     const publicId = payload.job?.public_id;
-    if (/^i-ksa-[a-z0-9]+-smartrecruiters-\d+$/u.test(publicId || "")) {
+    if (typeof publicId === "string" && /^[ei]-[a-zA-Z0-9_-]{1,128}$/.test(publicId)) {
       const official = await getPublicJob(context.env, publicId, true).catch(() => null);
-      if (official?.description && official.description.length > job.description.length) {
-        job.description = official.description;
+      if (official) {
+        job.title = official.title;
+        job.employer = official.company_name;
+        job.location = [official.city, official.country_code].filter(Boolean).join(" · ");
+        job.description = plainDescription(official.description) || job.description;
+      } else if (publicId.startsWith("e-")) {
+        return json({ error: "The selected vacancy is unavailable.", code: "JOB_NOT_FOUND" }, 404);
       }
     }
     if (letterCount(`${job.description} ${profile.target_job_brief}`) < 50) {

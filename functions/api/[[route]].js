@@ -1,6 +1,6 @@
-import { getPublicJob, matchPublicJobs, plainDescription, searchPublicJobs } from "./_public_jobs.js";
+import { getPublicJob, matchPublicJobs, plainDescription, searchPublicJobs, workspaceJob } from "./_public_jobs.js";
 import { matchJob, normalizeProfile } from "../../workers/ingestion/src/index.js";
-import { EMPLOYER_BOARDS, presentCentralSource, SOURCE_CONNECTORS } from "../../workers/ingestion/src/boards.js";
+import { EMPLOYER_BOARDS, presentCentralSource, SMARTRECRUITERS_BOARDS, SOURCE_CONNECTORS } from "../../workers/ingestion/src/boards.js";
 import {
   getAuthenticatedUser,
   json,
@@ -29,6 +29,7 @@ export async function onRequest(context) {
     if (method === "POST" && parts.length === 2 && parts[0] === "jobs" && parts[1] === "match") return await jobsMatch(context);
     if (method === "POST" && parts.length === 2 && parts[0] === "jobs" && parts[1] === "evaluate") return await evaluateJob(context);
     if (method === "POST" && parts.length === 2 && parts[0] === "jobs" && parts[1] === "import") return await importJob(context);
+    if (method === "POST" && parts.length === 2 && parts[0] === "jobs" && parts[1] === "visit") return await recordEmployerVisit(context);
     if (method === "PATCH" && parts[0] === "jobs" && parts[1] === "bulk-status") return await bulkStatus(context);
     if ((method === "PATCH" || method === "PUT") && parts[0] === "jobs" && parts[2] === "status") return await jobStatus(context, parts[1]);
     if ((method === "PATCH" || method === "PUT") && parts[0] === "jobs" && parts[1]) return await jobUpdate(context, parts[1]);
@@ -123,11 +124,24 @@ async function importJob(context) {
       return json({ code: "BAD_JOB_URL", error: "Enter a public HTTPS job link." }, 400);
     }
     const path = url.pathname.split("/").filter(Boolean);
+    const origin = new URL(context.request.url).origin;
+    const board = url.origin === "https://jobs.smartrecruiters.com" && path.length === 2
+      ? SMARTRECRUITERS_BOARDS.find(board => board.slug.toLowerCase() === path[0].toLowerCase()) : null;
+    const posting = board && path[1].match(/^(\d{1,24})(?:-|$)/u)?.[1];
+    const publicId = url.origin === origin && path[0] === "vacancies" && path.length === 2 ? path[1]
+      : posting ? "i-" + board.id + "-" + posting : "";
     let job;
-    if (url.origin === new URL(context.request.url).origin && path[0] === "vacancies" && path.length === 2) {
-      const publicJob = await getPublicJob(context.env, path[1]);
-      if (publicJob) job = { title: publicJob.title, employer: publicJob.company_name, location: publicJob.city,
-        description: publicJob.description, source_url: `${url.origin}/vacancies/${encodeURIComponent(publicJob.public_id)}` };
+    if (publicId) {
+      const publicJob = await getPublicJob(context.env, publicId, true);
+      if (publicJob) {
+        const publicUrl = "/vacancies/" + encodeURIComponent(publicJob.public_id);
+        job = {
+          public_id: publicJob.public_id, public_url: publicUrl,
+          title: publicJob.title, employer: publicJob.company_name, location: publicJob.city,
+          description: publicJob.description,
+          source_url: publicJob.kind === "employer" ? origin + publicUrl : publicJob.source_url,
+        };
+      }
     } else if (["job-boards.greenhouse.io", "boards.greenhouse.io"].includes(url.host) && path.length === 3
       && /^[a-z0-9_-]{1,80}$/i.test(path[0]) && path[1] === "jobs" && /^\d{1,25}$/.test(path[2])) {
       const response = await fetch(`https://boards-api.greenhouse.io/v1/boards/${path[0]}/jobs/${path[2]}`,
@@ -142,20 +156,48 @@ async function importJob(context) {
         return json({ code: "BOARD_UNAVAILABLE", error: "The employer board is temporarily unavailable." }, 502);
       }
     } else {
-      return json({ code: "UNSUPPORTED_JOB_LINK", error: "Use a Jobs Wasfai vacancy or a public Greenhouse job link." }, 400);
+      return json({ code: "UNSUPPORTED_JOB_LINK", error: "Use a Jobs Wasfai vacancy, a public Greenhouse link, or a supported SmartRecruiters link." }, 400);
     }
     if (!job) return json({ code: "JOB_NOT_FOUND", error: "This posting is no longer available." }, 404);
     const jobs = Array.isArray(state.jobs) ? state.jobs : [];
-    const existing = jobs.find((item) => item.source_url === job.source_url);
+    const existing = jobs.find((item) => job.public_id && item.public_id === job.public_id || job.source_url && item.source_url === job.source_url);
     if (existing) {
       existing.imported = true;
+      if (job.public_id) {
+        existing.public_id = job.public_id;
+        existing.public_url = job.public_url;
+        existing.source_url = job.source_url;
+      }
       return json(existing);
     }
     const imported = { id: `manual-${crypto.randomUUID()}`, source: "manual", status: "discovered", imported: true,
       title: String(job.title).slice(0, 300), employer: String(job.employer).slice(0, 200), location: String(job.location || "").slice(0, 200),
+      ...(job.public_id ? { public_id: job.public_id, public_url: job.public_url } : {}),
       source_url: job.source_url, description: String(job.description || "").slice(0, 12000), score: 0, timeline: [] };
     state.jobs = [imported, ...jobs];
     return json(imported, 201);
+  });
+}
+
+async function recordEmployerVisit(context) {
+  const { public_id: publicId } = await readBody(context);
+  if (typeof publicId !== "string" || !/^i-[a-zA-Z0-9_-]{1,128}$/.test(publicId)) {
+    return json({ code: "BAD_JOB_URL", error: "An external vacancy is required." }, 400);
+  }
+  return withState(context, async state => {
+    const jobs = Array.isArray(state.jobs) ? state.jobs : [];
+    let job = jobs.find(item => item.public_id === publicId);
+    if (!job) {
+      const posting = await getPublicJob(context.env, publicId);
+      if (!posting || !posting.source_url) return json({ code: "JOB_NOT_FOUND", error: "This posting is unavailable." }, 404);
+      job = jobs.find(item => item.source_url === posting.source_url) || workspaceJob(posting);
+    }
+    const timestamp = new Date().toISOString();
+    const updated = { ...job, public_id: publicId, application: { ...job.application, employer_opened_at: timestamp } };
+    state.jobs = [updated, ...jobs.filter(item => item.id !== updated.id)];
+    state.activity_feed = [{ job_id: job.id, job_title: job.title, employer: job.employer, timestamp, type: "employer_opened" },
+      ...(state.activity_feed || []).filter(item => item.job_id !== job.id || item.type !== "employer_opened")].slice(0, 100);
+    return json({ ok: true });
   });
 }
 
@@ -203,6 +245,7 @@ async function recordApplicationEvent(db, userId, jobId, type, payload) {
 
 function cleanApplication(input = {}) {
   return {
+    employer_opened_at: Number.isFinite(Date.parse(input.employer_opened_at)) ? new Date(input.employer_opened_at).toISOString() : "",
     applied_at: cleanDate(input.applied_at),
     follow_up_at: cleanDate(input.follow_up_at),
     last_follow_up_at: cleanDate(input.last_follow_up_at),

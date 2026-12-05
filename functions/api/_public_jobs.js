@@ -174,7 +174,7 @@ function searchPage(jobs, total, page) {
   return { ok: true, jobs, total, ...page, has_more: hasMore, next_offset: hasMore ? next : null };
 }
 
-function workspaceJob(row) {
+export function workspaceJob(row) {
   const publicUrl = "/vacancies/" + encodeURIComponent(row.public_id);
   return {
     ...row, id: row.kind === "employer" ? row.public_id : row.id,

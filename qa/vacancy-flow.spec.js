@@ -12,7 +12,7 @@ const job = {
   published_at: "2025-01-01", valid_through: "2028-01-01",
 };
 async function openFlow(page, options = {}) {
-  const calls = { uploads: 0, applications: [], withdrawals: [], auth: 0 };
+  const calls = { uploads: 0, applications: [], visits: [], withdrawals: [], auth: 0 };
   const submissions = (options.responses || []).slice();
   const records = options.records || [];
   const vacancy = options.vacancy || job;
@@ -38,11 +38,13 @@ async function openFlow(page, options = {}) {
       return send({ file: options.file || null });
     }
     if (pathname === "/api/recruitment/jobs/example/apply") {
+      if (req.method() === "GET") return send({ tailored: options.tailored || null });
       calls.applications.push(req.postDataJSON());
       if (options.holdSubmission) await options.holdSubmission;
       const [status, code] = submissions.shift() || [201, ""];
       return send(code ? { code } : { id: "application", status: "submitted" }, status);
     }
+    if (pathname === "/api/jobs/visit") { calls.visits.push(req.postDataJSON()); return send({ ok: true }); }
     if (pathname === "/api/recruitment/me") return send({ applications: records });
     if (pathname === "/api/recruitment/applications/application" && req.method() === "PATCH") {
       calls.withdrawals.push(req.postDataJSON());
@@ -158,4 +160,32 @@ test("English application history preserves login locale and offers browsing whe
   await openFlow(page, { authenticated: true, path: "/applications?lang=en" });
   await expect(page.getByText("You haven’t sent any applications through Jobs Wasfai yet.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Browse open jobs" })).toHaveAttribute("href", "/vacancies?lang=en");
+});
+
+test("the application for an approved vacancy defaults to the tailored CV and letter", async ({ page }) => {
+  const tailored = { language: "ar", hash: "approved-for-example", cover_note: "خطاب تقديم خاص بوظيفة مهندس مشاريع." };
+  const calls = await openFlow(page, {
+    authenticated: true, path: "/vacancies/e-example#apply",
+    file: { id: "master", name: "master.pdf" }, tailored,
+  });
+  await expect(page.locator("[name=use_tailored]")).toBeChecked();
+  await expect(page.locator("[name=cover_note]")).toHaveValue(tailored.cover_note);
+  await expect(page.locator("[name=resume]")).toBeHidden();
+  await page.locator("[name=consent]").check();
+  await page.getByRole("button", { name: "إرسال الطلب" }).click();
+  await expect(page.getByRole("heading", { name: "تم إرسال طلبك" })).toBeVisible();
+  expect(calls.uploads).toBe(0);
+  expect(calls.applications).toEqual([{
+    tailored_hash: "approved-for-example", tailored_language: "ar", cover_note: tailored.cover_note, consent: true,
+  }]);
+});
+
+test("opening an external employer site records the vacancy without sending an application", async ({ page }) => {
+  const calls = await openFlow(page, {
+    vacancy: { ...job, kind: "ingested", public_id: "i-example", source_url: "https://careers.example.test/jobs/42" },
+    path: "/vacancies/i-example?lang=en",
+  });
+  await page.getByRole("link", { name: "Apply on careers.example.test" }).click();
+  await expect.poll(() => calls.visits).toEqual([{ public_id: "i-example" }]);
+  expect(calls.applications).toHaveLength(0);
 });

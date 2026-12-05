@@ -30,6 +30,8 @@ function candidateError(error) {
     case "AUTH_REQUIRED": return candidateText("Your session expired. Reload this page to sign in again.", "انتهت جلستك. أعد تحميل الصفحة لتسجيل الدخول مجدداً.");
     case "ACCOUNT_RESTRICTED": return candidateText("Your account is restricted. Contact support for help.", "حسابك موقوف. يرجى التواصل مع الدعم.");
     case "JOB_NOT_FOUND": return candidateText("This vacancy has closed. Browse open jobs to continue.", "أُغلقت هذه الوظيفة. يمكنك تصفح الوظائف المتاحة.");
+    case "TAILORED_KIT_CHANGED": return candidateText("Your approved documents changed. Reload this vacancy to review the current version.", "تغيّرت المستندات المعتمدة. أعد تحميل الإعلان لمراجعة النسخة الحالية.");
+    case "COVER_LETTER_REQUIRED": return candidateText("Add the cover letter before sending your tailored résumé.", "أضف خطاب التقديم قبل إرسال سيرتك المخصّصة.");
     case "CV_REQUIRED": return candidateText("Choose a résumé file to attach to this application.", "اختر ملف سيرتك الذاتية لإرفاقه بهذا الطلب.");
     case "FILE_TOO_LARGE":
     case "FILE_SIZE_INVALID": return candidateText("Choose a nonempty résumé file no larger than 10 MB.", "اختر ملف سيرة ذاتية غير فارغ لا يتجاوز ١٠ ميغابايت.");
@@ -113,32 +115,73 @@ async function portalInitApply() {
   const section = document.querySelector("[data-apply-job]");
   if (!section) return;
   const t = candidateText;
+  const params = new URLSearchParams(location.search);
+  const expectTailored = params.get("kit") === "approved";
   if (!portalSession?.authenticated) {
-    const next = location.pathname + (document.documentElement.lang === "en" ? "?lang=en" : "") + "#apply";
+    const next = location.pathname + location.search + "#apply";
     section.innerHTML = `<p>${t("Sign in to share your résumé with this employer.", "سجل الدخول لإرسال سيرتك الذاتية إلى صاحب العمل.")}</p>
       <label class="consent-line"><input type="checkbox" data-login-terms><span>${t('I agree to the <a href="/terms">terms</a> and <a href="/privacy">privacy policy</a>.', 'أوافق على <a href="/terms">الشروط</a> و<a href="/privacy">سياسة الخصوصية</a>.')}</span></label>
       <a class="btn primary" data-portal-login data-next="${portalEscape(next)}" aria-disabled="true">${t("Continue with Google", "المتابعة بحساب Google")}</a>`;
     return;
   }
-  let file = null;
-  let lookupFailed = false;
-  try { file = (await portalApi("/api/resumes")).file; } catch { lookupFailed = true; }
+  const language = document.documentElement.lang === "en" ? "en" : "ar";
+  const jobId = encodeURIComponent(section.dataset.applyJob);
+  const [saved, materials] = await Promise.allSettled([
+    portalApi("/api/resumes"),
+    portalApi("/api/recruitment/jobs/" + jobId + "/apply?lang=" + language),
+  ]);
+  if (materials.value?.application) {
+    candidateReceipt(section, true);
+    return;
+  }
+  const file = saved.value?.file || null;
+  const lookupFailed = saved.status === "rejected";
+  const tailored = materials.value?.tailored;
+  const tailorUrl = "/jobs?view=browse&vacancy=e-" + jobId + (language === "en" ? "&lang=en" : "");
+  if (expectTailored && !tailored) {
+    section.innerHTML = `<p role="status">${t("Your approved documents could not be loaded. Review them before continuing.", "تعذر تحميل مستنداتك المعتمدة. راجعها قبل المتابعة.")}</p>
+      <a class="btn primary" href="${portalEscape(tailorUrl)}">${t("Return to my documents", "العودة إلى مستنداتي")}</a>`;
+    return;
+  }
   section.innerHTML = `<form data-apply-form data-job-id="${portalEscape(section.dataset.applyJob)}">
+    ${tailored ? `<label class="consent-line"><input type="checkbox" name="use_tailored" checked>
+      <span>${t("Attach your approved résumé and cover letter for this vacancy", "إرفاق السيرة وخطاب التقديم المعتمدين لهذه الوظيفة")}</span></label>`
+      : `<p><a href="${portalEscape(tailorUrl)}">${t("Tailor your résumé and cover letter for this vacancy", "خصّص سيرتك وخطاب التقديم لهذه الوظيفة")}</a></p>`}
+    <div data-original-attachment${tailored ? " hidden" : ""}>
     <p>${t("Saved résumé", "السيرة الذاتية المحفوظة")} · <span data-current-resume>${candidateResume(file)}</span></p>
     ${lookupFailed ? '<p class="muted">' + t("Your saved résumé could not be loaded. You can choose a file below.", "تعذر تحميل سيرتك المحفوظة. يمكنك اختيار ملف أدناه.") + '</p>' : ""}
     <label><span data-resume-prompt>${candidateFileLabel(file?.id)}</span>
-      <input type="file" name="resume" accept=".pdf,.docx,.txt,.md" aria-describedby="resume-formats"${file?.id ? "" : " required"}></label>
+      <input type="file" name="resume" accept=".pdf,.docx,.txt,.md" aria-describedby="resume-formats"${file?.id || tailored ? "" : " required"}></label>
     <small id="resume-formats">${t("PDF, DOCX, TXT or MD · up to 10 MB", "PDF أو DOCX أو TXT أو MD · حتى ١٠ ميغابايت")}</small>
+    </div>
     <input type="hidden" name="resume_file_id" value="${portalEscape(file?.id || "")}">
-    <label>${t("Note to the employer (optional)", "رسالة لصاحب العمل (اختياري)")}<textarea name="cover_note" maxlength="4000" rows="3"></textarea></label>
+    <label>${tailored ? t("Cover letter", "خطاب التقديم") : t("Note to the employer (optional)", "رسالة لصاحب العمل (اختياري)")}<textarea name="cover_note" dir="auto" maxlength="${tailored ? 12000 : 4000}" rows="${tailored ? 7 : 3}"${tailored ? " required" : ""}>${portalEscape(tailored?.cover_note || "")}</textarea></label>
     <label class="consent-line"><input type="checkbox" name="consent" required><span>${t("I agree to share my résumé and contact details with this employer for this application.", "أوافق على مشاركة سيرتي الذاتية وبيانات اتصالي مع صاحب العمل لهذا الطلب.")}</span></label>
     <p data-application-feedback role="status" aria-live="polite"></p><button type="submit" class="btn primary">${t("Send application", "إرسال الطلب")}</button></form>`;
+  if (tailored) {
+    const form = section.querySelector("[data-apply-form]");
+    form.dataset.tailoredHash = tailored.hash;
+    form.dataset.tailoredLanguage = tailored.language;
+    const note = form.elements.cover_note;
+    let tailoredNote = note.value;
+    let originalNote = "";
+    form.elements.use_tailored.addEventListener("change", (event) => {
+      const useTailored = event.target.checked;
+      if (useTailored) originalNote = note.value; else tailoredNote = note.value;
+      form.querySelector("[data-original-attachment]").hidden = useTailored;
+      form.elements.resume.required = !useTailored && !form.elements.resume_file_id.value;
+      note.value = useTailored ? tailoredNote : originalNote;
+      note.required = useTailored;
+      note.maxLength = useTailored ? 12000 : 4000;
+    });
+  }
 }
 async function submitCandidateApplication(form) {
   const feedback = form.querySelector("[data-application-feedback]");
   feedback.classList.remove("error");
   const uploadField = form.elements.resume;
-  const chosen = uploadField.files[0];
+  const useTailored = Boolean(form.elements.use_tailored?.checked);
+  const chosen = useTailored ? null : uploadField.files[0];
   const resumeId = form.elements.resume_file_id;
   try {
     if (chosen) {
@@ -154,10 +197,13 @@ async function submitCandidateApplication(form) {
       uploadField.required = false;
       form.querySelector("[data-resume-prompt]").textContent = candidateFileLabel(true);
     }
-    if (!resumeId.value.trim()) throw Object.assign(new Error(), { code: "CV_REQUIRED" });
+    if (!useTailored && !resumeId.value.trim()) throw Object.assign(new Error(), { code: "CV_REQUIRED" });
     feedback.textContent = candidateText("Sending your application…", "جارٍ إرسال طلبك…");
     await portalApi("/api/recruitment/jobs/" + encodeURIComponent(form.dataset.jobId) + "/apply", "POST", {
-      resume_file_id: resumeId.value.trim(), consent: form.elements.consent.checked, cover_note: form.elements.cover_note.value.trim(),
+      ...(useTailored
+        ? { tailored_hash: form.dataset.tailoredHash, tailored_language: form.dataset.tailoredLanguage }
+        : { resume_file_id: resumeId.value.trim() }),
+      consent: form.elements.consent.checked, cover_note: form.elements.cover_note.value.trim(),
     });
     candidateReceipt(form);
   } catch (error) {
@@ -172,6 +218,15 @@ async function submitCandidateApplication(form) {
     feedback.classList.add("error");
   }
 }
+const externalVacancy = document.querySelector("[data-employer-vacancy]");
+externalVacancy?.addEventListener("click", () => {
+  fetch("/api/jobs/visit", {
+    method: "POST", credentials: "same-origin", keepalive: true,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ public_id: externalVacancy.dataset.employerVacancy }),
+  }).catch(() => {});
+});
+
 document.addEventListener("change", (event) => {
   if (!event.target.matches("[data-login-terms]")) return;
   const link = event.target.closest("[data-apply-job],section")?.querySelector("[data-portal-login]") || event.target.parentElement.parentElement.querySelector("[data-portal-login]");

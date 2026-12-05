@@ -8,6 +8,9 @@ import { ensureAdminSchema } from "../functions/api/_admin.js";
 import { getJobDb } from "../functions/api/_db.js";
 import { onRequestPost as uploadResume, onRequestGet as latestResume } from "../functions/api/resumes/index.js";
 import { FILE_TABLE_SQL } from "../functions/api/resumes/_files.js";
+import { readUserState, writeUserState } from "../functions/api/_state.js";
+import { onRequest as workspace } from "../functions/api/[[route]].js";
+import { buildDocx } from "../public/resume-docx.mjs";
 import { listPublicJobs, getPublicJob, jobPosting, plainDescription, matchPublicJobs } from "../functions/api/_public_jobs.js";
 import { onRequestGet as catalogue } from "../functions/vacancies/index.js";
 import { onRequestGet as employerPage } from "../functions/employers.js";
@@ -248,4 +251,75 @@ test("public catalogue preserves language and search filters through pagination,
   assert.match(arabic, /name="robots" content="index,follow"/);
   assert.match(arabic, /rel="canonical" href="https:\/\/jobs.wasfai.com\/vacancies"/);
   assert.doesNotMatch(arabic, /<details class="catalogue-more" open>/);
+});
+
+test("an approved vacancy kit shares its Arabic CV and cover letter while preserving the original upload", async (t) => {
+  const { db, jobId } = await createPublishedJob(t);
+  const publicId = "e-" + jobId;
+  const job = { id: publicId, public_id: publicId, title: newJob().title, employer: "Industrial Company" };
+  const cv = "مهندسة مشاريع ميكانيكية\nأشرفت على تركيب المعدات الصناعية واختبارات التشغيل.";
+  const letter = "يسعدني التقدم لوظيفة مهندس مشاريع ميكانيكية بخبرتي في تركيب المعدات واختبارات التشغيل.";
+  const kit = { job_id: publicId, ar_resume: cv, ar_cover_letter: letter, quality_review: { approved: true } };
+  await writeUserState(getJobDb(env), candidate, { jobs: [job], ghostwriter: { [publicId]: kit }, approvedKits: { [publicId]: true } });
+  const path = "jobs/" + jobId + "/apply";
+  const objects = new Map();
+  const storage = { ...env, FILE_ENCRYPTION_KEY: Buffer.alloc(32, 17).toString("base64"), RESUME_FILES: {
+    async put(key, data) { objects.set(key, data); },
+    async get(key) { const data = objects.get(key); return data && { arrayBuffer: async () => data.buffer }; },
+    async delete(key) { objects.delete(key); },
+  } };
+  assert.deepEqual(await (await requestAs(other, path)).json(), { tailored: null });
+  const { tailored } = await (await requestAs(candidate, path + "?lang=ar")).json();
+  assert.equal(tailored.cover_note, letter);
+  const request = { consent: true, tailored_hash: tailored.hash, tailored_language: "ar", cover_note: letter };
+  const stale = await requestAs(candidate, path, "POST", { ...request, tailored_hash: "stale" }, storage);
+  assert.equal(stale.status, 409);
+  assert.equal((await stale.json()).code, "TAILORED_KIT_CHANGED");
+  assert.equal(objects.size, 0);
+  const result = await requestAs(candidate, path, "POST", request, storage);
+  assert.equal(result.status, 201);
+  const { id } = await result.json();
+  assert.equal(db.prepare("SELECT cover_note FROM recruitment_applications WHERE id=?").get(id).cover_note, letter);
+  const attachment = await requestAs(employer, "applications/" + id + "/resume", "GET", undefined, storage);
+  assert.equal(attachment.status, 200);
+  assert.deepEqual(new Uint8Array(await attachment.arrayBuffer()), buildDocx(cv, "ar"));
+  const cookie = (await sessionCookie(candidate, env.AUTH_COOKIE_SECRET)).split(";")[0];
+  const original = await latestResume({ env: storage, request: new Request("https://jobs.wasfai.com/api/resumes", { headers: { Cookie: cookie } }) });
+  assert.equal((await original.json()).file.id, "cv");
+  assert.equal((await requestAs(candidate, path, "POST", request, storage)).status, 409);
+  assert.deepEqual((await (await requestAs(candidate, path)).json()).application, { id, status: "submitted" });
+  assert.equal(objects.size, 1);
+});
+
+test("an AECOM SmartRecruiters visit records the exact vacancy without confirming submission", async (t) => {
+  const { db } = await setup(t);
+  const now = new Date().toISOString();
+  const sourceId = "ksa-aecom2-smartrecruiters";
+  const id = sourceId + "-123456789";
+  const publicId = "i-" + id;
+  const url = "https://jobs.smartrecruiters.com/AECOM2/123456789-mechanical-project-engineer";
+  db.prepare("INSERT OR IGNORE INTO sources(id,label,url,visibility,owner_user_id) VALUES (?, 'AECOM', 'https://careers.smartrecruiters.com/AECOM2', 'central', '')").run(sourceId);
+  db.prepare(`INSERT INTO jobs(id,source_id,title,employer,location,description,dedupe_key,verification_status,last_verified_at,source_url)
+    VALUES (?, ?, 'Mechanical Project Engineer', 'AECOM', 'Riyadh', 'Manage site commissioning and mechanical installation', ?, 'live', ?, ?)`)
+    .run(id, sourceId, id, now, url);
+  const cookie = (await sessionCookie(candidate, env.AUTH_COOKIE_SECRET)).split(";")[0];
+  const send = (route, body) => workspace({ env, request: new Request("https://jobs.wasfai.com/api/jobs/" + route, {
+    method: "POST", headers: { Cookie: cookie, "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }) });
+  assert.equal((await send("visit", { public_id: publicId })).status, 200);
+  assert.equal((await send("visit", { public_id: publicId })).status, 200);
+  const importResult = await send("import", { url });
+  assert.equal(importResult.status, 200);
+  assert.equal((await importResult.json()).id, id);
+  const state = await readUserState(getJobDb(env), candidate);
+  assert.equal(state.jobs.length, 1);
+  assert.equal(state.jobs[0].public_id, publicId);
+  assert.equal(state.jobs[0].status, "discovered");
+  assert.equal(state.jobs[0].application.applied_at, undefined);
+  assert.ok(state.jobs[0].application.employer_opened_at);
+  const visits = state.activity_feed.filter(item => item.type === "employer_opened");
+  assert.equal(visits.length, 1);
+  assert.equal(visits[0].job_title, "Mechanical Project Engineer");
+  assert.equal(visits[0].employer, "AECOM");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM recruitment_applications").get().n, 0);
 });

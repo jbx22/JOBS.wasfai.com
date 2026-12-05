@@ -1,13 +1,13 @@
 import { ensureRecruitmentSchema } from "../_recruitment.js";
 import { json } from "../_state.js";
-import { encryptFile, MAX_FILE_BYTES, publicFile, requireFileStorage, sha256, validateFile } from "./_files.js";
+import { APPLICATION_RESUME_PREFIX, encryptFile, MAX_FILE_BYTES, publicFile, requireFileStorage, sha256, validateFile } from "./_files.js";
 
 export async function onRequestGet(context) {
   const access = await requireFileStorage(context);
   if (access.error) return access.error;
   const row = await access.db.prepare(
-    "SELECT * FROM resume_files WHERE user_id = ? AND status = 'active' ORDER BY created_at DESC LIMIT 1",
-  ).bind(access.user.sub).first();
+    "SELECT * FROM resume_files WHERE user_id = ? AND status = 'active' AND object_key NOT LIKE ? ORDER BY created_at DESC LIMIT 1",
+  ).bind(access.user.sub, APPLICATION_RESUME_PREFIX + "%").first();
   return json({ file: publicFile(row), storage: "d1+r2-encrypted" });
 }
 
@@ -34,8 +34,8 @@ export async function onRequestPost(context) {
   let obsoleteObjectKey = "";
   try {
     const previous = await access.db.prepare(
-      "SELECT id, object_key FROM resume_files WHERE user_id = ? AND status = 'active' ORDER BY created_at DESC LIMIT 1",
-    ).bind(access.user.sub).first();
+      "SELECT id, object_key FROM resume_files WHERE user_id = ? AND status = 'active' AND object_key NOT LIKE ? ORDER BY created_at DESC LIMIT 1",
+    ).bind(access.user.sub, APPLICATION_RESUME_PREFIX + "%").first();
     await ensureRecruitmentSchema(access.db);
     const shared = previous ? await access.db.prepare("SELECT id FROM recruitment_applications WHERE resume_file_id=? AND status<>'withdrawn' LIMIT 1").bind(previous.id).first() : null;
     const statements = [];
