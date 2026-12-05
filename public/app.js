@@ -750,7 +750,7 @@ async function importProfileResume(file, savedFile = null) {
     saveLocalAiWriterState();
     state.action = storageFailed
       ? { pending: "", message: "", error: "استخرجنا النص وهو جاهز للتحسين، لكن تعذر حفظ نسخة الملف الأصلي في الحساب." }
-      : { pending: "", message: accountLabel("تم استخراج النص وتعبئة البيانات المتاحة. يمكنك مراجعتها ثم تحسين السيرة.", "We extracted the text and populated the available profile fields. Review them before improving your résumé."), error: "" };
+      : { pending: "", message: accountLabel("تم استخراج نص السيرة وتعبئة البيانات المتاحة. يمكنك مراجعتها ثم تحسين السيرة.", "We extracted the text and populated the available profile fields. Review them before improving your résumé."), error: "" };
   } catch (error) {
     const message = error.code === "SAVED_FILE_UNAVAILABLE"
       ? "تعذر تنزيل ملف السيرة المحفوظ. أعد رفع الملف من جهازك."
@@ -1672,8 +1672,9 @@ function renderJobDetail(id) {
   const related = sameSourceJobs(job, 3);
   const overview = `<section class="section-block"><h2>${en ? "Job description" : "وصف الوظيفة"}</h2>
     <p class="job-posting-text" dir="auto" data-official-job-description="${esc(job.id)}">${esc(job.description || (en ? "No description is available." : "لا يتوفر وصف لهذه الوظيفة."))}</p></section>
-    ${state.session?.authenticated && !state.approvedKits?.[job.id] ? `<button class="btn outline" data-tab="resume">${en
-      ? "Tailor my résumé and cover letter" : "خصّص سيرتي وخطاب التقديم"}</button>` : ""}
+    ${state.session?.authenticated && !state.approvedKits?.[job.id] ? `<a class="btn outline"
+      href="/jobs/${encodeURIComponent(job.id)}?tab=resume" data-nav="/jobs/${encodeURIComponent(job.id)}?tab=resume">${en
+        ? "Tailor my résumé and cover letter" : "خصّص سيرتي وخطاب التقديم"}</a>` : ""}
     ${!destination ? `<p class="muted" role="status">${en ? "No application link is available for this saved job." : "لا يتوفر رابط تقديم لهذه الوظيفة المحفوظة."}</p>` : ""}
     ${related.length ? `<section class="section-block"><h2>${en ? "Other saved jobs from this source" : "وظائف محفوظة أخرى من هذا المصدر"}</h2><ul class="job-related">${related.map(item => `<li><a href="/jobs/${encodeURIComponent(item.id)}" data-job="${esc(item.id)}">${esc(item.title)}</a> · ${esc(item.employer)}</li>`).join("")}</ul></section>` : ""}`;
   const match = `<section class="section-block"><div class="section-head tight"><h2>${en ? "Résumé fit" : "ملاءمة السيرة"}</h2>
