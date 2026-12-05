@@ -33,7 +33,7 @@ async function workspace(page, authenticated = true, initialProfile = profile, c
       case "/api/auth/session": return send({ authenticated, user: authenticated ? { sub: "example", name: profile.display_name } : null });
       case "/api/ai-health": return send({ ready: true });
       case "/api/resumes": return send({ file: null });
-      case "/api/sources": return send({ sources: [] });
+      case "/api/sources": return send({ sources: trace.sources || [] });
       case "/api/me/state":
         if (req.method() === "PUT") {
           if (trace.failNextSave) {
@@ -323,7 +323,7 @@ test("mobile home keeps the guest search above navigation and restores the query
   await expect(home.getByRole("textbox").nth(1)).toHaveValue("Jubail");
 });
 
-test("mobile home promotes one next action for a ready résumé or existing saved work", async ({ page }) => {
+test("mobile home prioritizes résumé matches when a candidate also has saved work", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await workspace(page, true, profile, records, [stale]);
   await page.goto("/app");
@@ -334,13 +334,12 @@ test("mobile home promotes one next action for a ready résumé or existing save
   await page.unroute("**/*");
   await workspace(page);
   await page.goto("/app");
-  await expect(home.locator(".primary")).toHaveAttribute("href", "/jobs/" + saved.id);
-  await expect(home.locator(".home-next")).toContainText(saved.title);
-  await expect(home.locator("[data-search-approved-jobs]")).toBeVisible();
+  await expect(home.locator(".primary")).toHaveAttribute("data-search-approved-jobs", "");
+  await expect(home.locator(".home-next")).toContainText(profile.target_roles);
   await expect(home.locator(".primary")).toBeInViewport({ ratio: 1 });
   await home.locator(".primary").click();
-  await expect(page).toHaveURL(new RegExp("/jobs/" + saved.id + "$"));
-  await expect(page.locator("main")).toContainText(saved.title);
+  await expect(page).toHaveURL(/\/jobs\?view=matches/);
+  await expect(page.locator(".job-search-card").first()).toContainText(records[0].title);
 });
 
 test("home action cards fit phones and desktops and open the guest workflows", async ({ page }) => {
@@ -381,4 +380,21 @@ test("a returning applicant can open a saved vacancy directly in the résumé ed
   await workflow.locator('a[href$="tab=resume"]').click();
   await expect(page.locator('[data-tab="resume"]')).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("main h1")).toHaveText(saved.title);
+});
+
+test("Settings links to a board's published jobs and explains a zero count", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  const trace = await workspace(page, false);
+  trace.sources = [
+    { id: "saudi-zatca", central: true, enabled: true, label: "ZATCA", job_count: 6, url: "https://careers.zatca.gov.sa/search/?q=" },
+    { id: "saudi-sama", central: true, enabled: true, label: "SAMA", job_count: 0, url: "https://careers.sama.gov.sa/search/" },
+  ];
+  await page.goto("/settings");
+  const zatca = page.locator(".central-source").filter({ hasText: "ZATCA" });
+  const sama = page.locator(".central-source").filter({ hasText: "SAMA" });
+  await expect(zatca.getByRole("link", { name: "عرض الشواغر المنشورة" })).toHaveAttribute("href", "/vacancies?source_id=saudi-zatca");
+  await expect(sama.getByRole("link", { name: "عرض الشواغر المنشورة" })).toHaveCount(0);
+  await expect(sama).toContainText("لا توجد شواغر موثقة على المنصة حالياً");
+  await expect(sama.getByRole("link", { name: "موقع التوظيف الرسمي" })).toHaveAttribute("href", "https://careers.sama.gov.sa/search/");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

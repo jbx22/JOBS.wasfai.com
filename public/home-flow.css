@@ -75,8 +75,9 @@
   border-block-start: 3px solid var(--teal);
 }
 
-.job-home .home-next {
+.job-home .home-next.mobile-command {
   gap: 12px;
+  box-shadow: var(--shadow-sm);
   background: var(--surface);
   border-inline-start: 3px solid var(--teal);
   border-radius: var(--radius);

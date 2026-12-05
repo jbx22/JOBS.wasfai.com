@@ -1297,21 +1297,20 @@ function renderCommandHome() {
   const navLink = (route, label, style) => `<a class="btn ${style}" href="${esc(route)}" data-nav="${esc(route)}">${label}</a>`;
 
   let nextStep = "";
-  if (active.length) {
-    const job = active.length === 1 ? active[0] : null;
-    const note = job ? [job.title, job.employer].filter(Boolean).map(esc).join(" · ")
-      : (en ? `Saved vacancies: ${active.length}` : `وظائفك المحفوظة قيد المتابعة: ${active.length}`);
-    nextStep = `<section class="home-next" aria-labelledby="home-next-title">
-      <div><h2 id="home-next-title">${en ? "Continue with saved jobs" : "متابعة وظائفك المحفوظة"}</h2><p dir="auto">${note}</p></div>
-      <div class="home-actions">${navLink(job ? "/jobs/" + encodeURIComponent(job.id) : searchUrl("saved"),
-        job ? (en ? "Open saved job" : "افتح الوظيفة المحفوظة") : (en ? "View saved jobs" : "اعرض الوظائف المحفوظة"), "primary")}
-      ${targetRoles ? matchButton("outline") : ""}</div>
-    </section>`;
-  } else if (targetRoles) {
-    nextStep = `<section class="home-next" aria-labelledby="home-next-title">
-      <div><h2 id="home-next-title">${en ? "Search with your résumé" : "البحث بسيرتك الذاتية"}</h2>
+  if (targetRoles) {
+    nextStep = `<section class="home-next mobile-command" aria-labelledby="home-next-title">
+      <div><h2 id="home-next-title">${en ? "Find jobs that fit your résumé" : "اعثر على وظائف تناسب سيرتك"}</h2>
       <p>${en ? "Target role" : "المسمى المستهدف"} · <bdi>${esc(targetRoles)}</bdi></p></div>
       <div class="home-actions">${matchButton("primary")}</div>
+    </section>`;
+  } else if (active.length) {
+    const job = active.length === 1 ? active[0] : null;
+    const route = job ? "/jobs/" + encodeURIComponent(job.id) : searchUrl("saved");
+    nextStep = `<section class="home-next mobile-command" aria-labelledby="home-next-title">
+      <div><h2 id="home-next-title">${en ? "Continue with saved jobs" : "متابعة وظائفك المحفوظة"}</h2>
+      ${job ? `<p dir="auto">${esc(job.title)} · ${esc(job.employer)}</p>` : ""}</div>
+      <div class="home-actions">${navLink(route,
+        job ? (en ? "Open saved job" : "افتح الوظيفة المحفوظة") : (en ? "View saved jobs" : "اعرض الوظائف المحفوظة"), "primary")}</div>
     </section>`;
   }
 
@@ -1319,7 +1318,7 @@ function renderCommandHome() {
   const hasUpload = Boolean(state.profile?.resume_filename || state.profile?.resume_text);
   const singleJob = active.length === 1 ? active[0] : null;
   const tailorRoute = singleJob ? "/jobs/" + encodeURIComponent(singleJob.id) + "?tab=resume"
-    : searchUrl(active.length ? "saved" : "browse");
+    : searchUrl(active.length ? "saved" : targetRoles ? "matches" : "browse");
   const followUpsDue = saved.filter(job => followUpState(job) === "due").length;
   const card = (route, icon, title, detail) => `<a class="action-card" href="${esc(route)}" data-nav="${esc(route)}">
     <span class="action-icon">${icon}</span>
@@ -1335,7 +1334,7 @@ function renderCommandHome() {
     ? card(searchUrl("matches"), iconList(), t("استعرض الوظائف المطابقة", "Explore your matches"), targetRoles)
     : card(searchUrl("browse"), iconList(), t("تصفّح الوظائف المتاحة", "Browse open jobs"),
       t("استعرض الإعلانات وصفِّها حسب المهنة والمدينة.", "Filter vacancies by profession and city."));
-  const tailorCard = card(tailorRoute, iconSpark(), t("خصّص سيرتك لوظيفة", "Tailor your résumé to a job"),
+  const tailorCard = card(tailorRoute, iconSpark(), t("خصّص السيرة وخطاب التقديم", "Tailor your CV and cover letter"),
     singleJob ? singleJob.title : active.length ? t("اختر من وظائفك المحفوظة لتخصيص السيرة وخطاب التقديم.", "Choose a saved job to tailor your résumé and cover letter.")
       : t("اختر إعلانًا واحفظه لتخصيص السيرة وخطاب التقديم.", "Choose and save a vacancy to tailor your résumé and cover letter."));
   const trackCard = card("/results", iconClock(), t("تابع طلبات التوظيف", "Track your applications"),
@@ -1515,7 +1514,7 @@ function vacancyPageUrl(id) {
 }
 
 function saveVacancyUrl(id) {
-  return "/jobs?view=browse&vacancy=" + encodeURIComponent(id);
+  return "/jobs?view=browse&vacancy=" + encodeURIComponent(id) + (state.locale === "en" ? "&lang=en" : "");
 }
 
 function publicJobCard(job, matched, selected = false) {
@@ -1525,7 +1524,7 @@ function publicJobCard(job, matched, selected = false) {
   const role = job.match_breakdown?.find(item => item.key === "role");
   const evidence = role?.evidence?.[0] || job.match_evidence?.[0];
   const savePrimary = signedIn && (matched || selected);
-  const saveLabel = !signedIn ? (en ? "Sign in to save" : "سجّل الدخول للحفظ") : saved ? (en ? "Open saved job" : "فتح الوظيفة المحفوظة") : (en ? "Save and tailor résumé" : "حفظ وتخصيص السيرة");
+  const saveLabel = !signedIn ? (en ? "Sign in to save" : "سجّل الدخول للحفظ") : saved ? (en ? "Open saved job" : "فتح الوظيفة المحفوظة") : (en ? "Save and tailor CV and letter" : "حفظ وتخصيص السيرة والخطاب");
   const saveButton = `<button class="btn ${savePrimary ? "primary" : "ghost"}" data-open-search-job="${esc(job.public_id)}">${saveLabel}</button>`;
   const details = `<a class="btn ${savePrimary ? "ghost" : "primary"}" href="${esc(vacancyPageUrl(job.public_id))}">${en ? "Vacancy details" : "تفاصيل الإعلان"}</a>`;
   return `<article class="card job-search-card"><div class="section-head"><h2><a href="${esc(vacancyPageUrl(job.public_id))}">${esc(job.title)}</a></h2>
@@ -2030,6 +2029,7 @@ function renderSettings() {
 }
 
 function sourceCardHtml(s) {
+  if (s.central) return centralSourceCard(s);
   const quality = s.source_quality === "live_verified" ? "Live verified" : s.source_quality === "manual_review" ? "Manual review" : s.source_quality === "example" ? "Example source" : s.last_error ? "Needs attention" : "Not yet verified";
   const canScan = s.custom && ["public_html", "public_json", "greenhouse", "lever", "ashby", "workable"].includes(s.connector_mode);
   return `<div class="kvs">
@@ -2038,7 +2038,6 @@ function sourceCardHtml(s) {
       <p>${esc(s.region || "مخصص")} · ${esc(s.job_count || 0)} في سجل المصدر · ${esc(connectorModeLabel(s.connector_mode))}</p>
     </div>
     <div class="right">
-      ${s.central ? '<a class="btn outline sm" href="' + esc(searchUrl("browse", { source_id: s.id })) + '">عرض الشواغر المنشورة</a>' : ""}
       <span class="badge muted">${esc(quality)}</span>
       <span class="badge ${s.enabled ? "" : "muted"}">${s.enabled ? "مفعل" : "يحتاج إعداد"}</span>
     </div>
@@ -2062,6 +2061,31 @@ function sourceCardHtml(s) {
       </select>` : ""}
     </div>
   </div>`;
+}
+
+function centralSourceCard(source) {
+  const en = state.locale === "en";
+  const count = Number(source.job_count) || 0;
+  const portalOnly = source.connector_mode === "portal_only";
+  const url = new URLSearchParams({ source_id: source.id });
+  if (en) url.set("lang", "en");
+  const lastScan = new Date(source.last_scanned_at || "");
+  const scan = Number.isNaN(lastScan.getTime()) ? "" : new Intl.DateTimeFormat(en ? "en-SA" : "ar-SA", {
+    dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Riyadh", calendar: "gregory",
+  }).format(lastScan);
+  const availability = count > 0
+    ? (en ? `${count} verified vacancies` : `الشواغر الموثقة: ${count.toLocaleString("ar-SA")}`)
+    : portalOnly ? (en ? "Openings are listed on the official site" : "تحقّق من الشواغر في الموقع الرسمي")
+      : (en ? "No verified vacancies on JOBS right now" : "لا توجد شواغر موثقة على المنصة حالياً");
+  return `<article class="kvs central-source">
+    <div><h4 dir="auto">${esc(source.label)}</h4><p>${esc(availability)}</p>
+      ${scan ? `<p>${en ? "Last checked" : "آخر فحص"} · <bdi>${esc(scan)}</bdi></p>` : ""}
+      ${source.last_error ? `<p>${en ? "The latest source check failed" : "تعذّر آخر فحص للمصدر"}</p>` : ""}</div>
+    <div class="right">
+      ${count > 0 ? `<a class="btn primary sm" href="/vacancies?${esc(url.toString())}">${en ? "View published vacancies" : "عرض الشواغر المنشورة"}</a>` : ""}
+      ${source.url ? `<a class="btn outline sm" href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${iconArrowUpRight()} ${en ? "Official careers site" : "موقع التوظيف الرسمي"}</a>` : ""}
+    </div>
+  </article>`;
 }
 
 /* ---------------- Account ---------------- */

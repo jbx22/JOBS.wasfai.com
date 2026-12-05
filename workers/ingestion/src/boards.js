@@ -26,9 +26,9 @@ export const EMPLOYER_BOARDS = [
 
 export const GOVERNMENT_CONNECTOR = "saudi_government";
 export const GOVERNMENT_BOARDS = [
-  { id: "saudi-zatca", label: "هيئة الزكاة والضريبة والجمارك (ZATCA)", portal: "https://careers.zatca.gov.sa/" },
+  { id: "saudi-zatca", label: "هيئة الزكاة والضريبة والجمارك (ZATCA)", portal: "https://careers.zatca.gov.sa/search/?q=" },
   { id: "saudi-expro", label: "هيئة كفاءة الإنفاق والمشروعات الحكومية (EXPRO)", portal: "https://careers.expro.gov.sa/" },
-  { id: "saudi-sama", label: "البنك المركزي السعودي (SAMA)", portal: "https://careers.sama.gov.sa/ar/" },
+  { id: "saudi-sama", label: "البنك المركزي السعودي (SAMA)", portal: "https://careers.sama.gov.sa/search/" },
   { id: "saudi-misa", label: "وزارة الاستثمار السعودية (MISA)", portal: "https://jobs.misa.gov.sa/" },
 ].map((board) => ({ ...board, url: new URL("/sitemap.xml", board.portal).href, mode: GOVERNMENT_CONNECTOR, region: "Saudi Arabia" }));
 

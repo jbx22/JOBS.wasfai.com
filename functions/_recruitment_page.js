@@ -7,7 +7,7 @@ export function candidateLanguage(request) {
 export function catalogueQuery(searchParams, lang) {
   const result = new URLSearchParams();
   if (lang === "en") result.set("lang", "en");
-  for (const key of ["q", "city", "profession", "min_salary", "experience", "sector", "page"]) {
+  for (const key of ["q", "city", "profession", "min_salary", "experience", "sector", "source_id", "page"]) {
     const value = searchParams?.get(key);
     if (value) result.set(key, value);
   }

@@ -2049,6 +2049,21 @@ body[data-theme="dark"] { --teal-2: #74ded0; }
 }
 
 /* Account / settings list */
+.central-source {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.central-source > div:first-child {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.central-source .right {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
 .list-rows {
   display: grid;
   gap: 8px;

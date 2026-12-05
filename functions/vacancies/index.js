@@ -1,4 +1,4 @@
-import { escapeHtml as e, listPublicJobs } from "../api/_public_jobs.js";
+import { escapeHtml as e, getPublicSource, listPublicJobs } from "../api/_public_jobs.js";
 import { candidateLanguage, catalogueQuery, page, problem } from "../_recruitment_page.js";
 
 export async function onRequestGet(context) {
@@ -10,7 +10,10 @@ export async function onRequestGet(context) {
   const path = "/vacancies";
   const options = { path, lang, searchParams, private: searchParams.size > 0 };
   try {
-    const jobs = await listPublicJobs(context.env, filters, 41, (pageNumber - 1) * 40);
+    const [jobs, source] = await Promise.all([
+      listPublicJobs(context.env, filters, 41, (pageNumber - 1) * 40),
+      filters.source_id ? getPublicSource(context.env, filters.source_id) : null,
+    ]);
     const url = (changes = {}) => {
       const params = new URLSearchParams(searchParams);
       for (const [key, value] of Object.entries(changes)) {
@@ -35,16 +38,18 @@ export async function onRequestGet(context) {
       <details class="catalogue-more" ${advanced ? "open" : ""}><summary>${text("More filters", "مرشحات إضافية")}</summary><div class="recruitment-grid">${field("profession", text("Profession", "المهنة"))}
       ${field("min_salary", text("Minimum salary · SAR/month", "الحد الأدنى للراتب · ر.س/شهر"), "number")}${field("experience", text("My years of experience", "خبرتي بالسنوات"), "number")}</div></details>
       ${filters.sector ? '<input type="hidden" name="sector" value="' + e(filters.sector) + '">' : ""}
+      ${filters.source_id ? '<input type="hidden" name="source_id" value="' + e(filters.source_id) + '">' : ""}
       <button class="btn primary">${text("Search", "بحث")}</button></form>
       <nav class="recruitment-actions" aria-label="${text("Job sector", "قطاع الوظائف")}">
-        <a class="btn ghost" href="${url({ sector: null, page: null })}" ${!filters.sector ? 'aria-current="page"' : ""}>${text("All jobs", "كل الوظائف")}</a>
-        <a class="btn ghost" href="${url({ sector: "government", page: null })}" ${government ? 'aria-current="page"' : ""}>${text("Saudi government jobs", "وظائف حكومية سعودية")}</a>
+        <a class="btn ghost" href="${url({ source_id: null, sector: null, page: null })}" ${!filters.sector && !filters.source_id ? 'aria-current="page"' : ""}>${text("All jobs", "كل الوظائف")}</a>
+        <a class="btn ghost" href="${url({ source_id: null, sector: "government", page: null })}" ${government ? 'aria-current="page"' : ""}>${text("Saudi government jobs", "وظائف حكومية سعودية")}</a>
         <a class="btn ghost" href="https://jadarat.sa/" target="_blank" rel="noopener noreferrer">${text("Open Jadarat", "الانتقال إلى جدارات")}</a>
       </nav>
       <p class="muted">${text("We review employers and their postings. External vacancies link to the original source. Salary and experience filters apply to postings that disclose those details.", "تظهر فرص أصحاب العمل بعد مراجعة الشركة والإعلان. الفرص الخارجية مرتبطة بمصدرها. مرشحا الراتب والخبرة يعرضان الإعلانات التي توضح هذه البيانات.")}</p>
       <div class="recruitment-list">${results || '<section class="recruitment-card"><p>' + text("No vacancies match these filters. Try changing your search.", "لا توجد فرص مطابقة حالياً. جرّب تعديل المرشحات.") + '</p></section>'}</div>`;
     const pageLink = (num, label) => '<a class="btn ghost" href="' + url({ page: num === 1 ? null : num }) + '">' + label + '</a>';
     const paging = (pageNumber > 1 ? pageLink(pageNumber - 1, text("Previous", "السابق")) : "") + (jobs.length > 40 ? pageLink(pageNumber + 1, text("Next", "التالي")) : "");
-    return page(text("Open vacancies", "الوظائف المتاحة"), content + (paging ? '<nav class="recruitment-actions" aria-label="' + text("Results pages", "صفحات النتائج") + '">' + paging + '</nav>' : ""), options);
+    const title = source ? text("Vacancies", "الوظائف المتاحة") + " · " + source.label : text("Open vacancies", "الوظائف المتاحة");
+    return page(title, content + (paging ? '<nav class="recruitment-actions" aria-label="' + text("Results pages", "صفحات النتائج") + '">' + paging + '</nav>' : ""), options);
   } catch (error) { return problem(error, options); }
 }

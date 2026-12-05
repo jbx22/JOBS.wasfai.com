@@ -323,3 +323,26 @@ test("an AECOM SmartRecruiters visit records the exact vacancy without confirmin
   assert.equal(visits[0].employer, "AECOM");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM recruitment_applications").get().n, 0);
 });
+
+test("source vacancy pages keep their board filter through search, pagination and details", async (t) => {
+  const { db } = await setup(t);
+  const now = new Date().toISOString();
+  const insert = db.prepare(`INSERT INTO jobs (id, source_id, title, employer, location, description,
+    dedupe_key, verification_status, last_verified_at, posted_at) VALUES (?, ?, ?, 'Example', 'Riyadh',
+    'Lead engineering projects', ?, 'live', ?, ?)`);
+  for (let n = 0; n < 41; n++) insert.run("board-" + n, "wazzuf", "Board role " + n, "board-" + n, now, now);
+  insert.run("other-board", "bayt", "Other source role", "other-board", now, now);
+  const request = path => new Request("https://jobs.wasfai.com" + path);
+  const browse = "/vacancies?lang=en&source_id=wazzuf";
+  const html = await (await catalogue({ env, request: request(browse) })).text();
+  assert.match(html, /<title>Vacancies · WUZZUF/i);
+  assert.match(html, /name="source_id" value="wazzuf"/);
+  assert.match(html, /source_id=wazzuf&amp;page=2">Next/);
+  assert.doesNotMatch(html, /Other source role/);
+  const href = html.match(/href="(\/vacancies\/i-board-[^"]+)"/)[1].replaceAll("&amp;", "&");
+  const page = await detail({ env, params: { id: href.split("?")[0].split("/").pop() }, request: request(href) });
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /href="\/vacancies\?lang=en&amp;source_id=wazzuf">Browse jobs/);
+  const empty = await (await catalogue({ env, request: request("/vacancies?source_id=unlisted-board") })).text();
+  assert.doesNotMatch(empty, /Other source role|Board role/);
+});
