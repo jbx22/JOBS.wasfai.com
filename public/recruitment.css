@@ -15,16 +15,16 @@
 .vacancy-external, .vacancy-apply { max-width: 100%; min-width: 0; }
 .vacancy-external { display: grid; gap: 6px; justify-items: start; }
 .vacancy-external .btn { flex-wrap: wrap; overflow-wrap: anywhere; }
-.vacancy-apply summary { display: list-item; width: fit-content; max-width: 100%; padding: 10px 18px; min-height: 44px; border-radius: var(--radius-sm); background: var(--teal); color: white; cursor: pointer; font-weight: 700; }
+.vacancy-apply summary { display: list-item; width: fit-content; max-width: 100%; padding: 10px 18px; min-height: 44px; border-radius: var(--radius-sm); border: 1px solid var(--line-strong); background: var(--surface); color: var(--teal-2); cursor: pointer; font-weight: 700; }
 .vacancy-apply summary:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 .vacancy-apply[open] { width: 100%; padding: 16px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); }
-.vacancy-apply[open] summary { background: var(--surface); color: var(--teal-2); padding-inline: 0; }
+.vacancy-apply[open] summary { padding-inline: 0; border-color: transparent; }
 .vacancy-apply [data-apply-job], .vacancy-apply form, .application-receipt { display: grid; gap: 12px; }
 .vacancy-apply [data-apply-job] { padding-block: 12px 4px; }
 .vacancy-apply .btn, .candidate-page [data-portal-gate] .btn, .candidate-application .btn { justify-self: start; }
 .candidate-page .consent-line { display: flex; align-items: flex-start; gap: 10px; padding-block: 8px; line-height: 1.6; }
 .candidate-page .consent-line input { flex: none; margin: 3px 0 0; }
-.candidate-page :is(.vacancy-save,.consent-line a,[data-current-resume] a,.candidate-application h2 a) { color: var(--teal-2); text-decoration: underline; text-underline-offset: 3px; }
+.candidate-page :is(.consent-line a,[data-current-resume] a,.candidate-application h2 a) { color: var(--teal-2); text-decoration: underline; text-underline-offset: 3px; }
 .vacancy-save { display: inline-flex; align-items: center; min-height: 44px; }
 .vacancy-description { display: grid; gap: 12px; padding-block-start: 16px; border-block-start: 1px solid var(--line); }
 .vacancy-description h2 { font-size: 1.2rem; }
