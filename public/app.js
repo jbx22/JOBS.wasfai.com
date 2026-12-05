@@ -1221,6 +1221,25 @@ function brandLogo(className = "logo") {
   return `<img class="${esc(className)}" src="/brand-logo-192.png" alt="JOBS.wasfai.com" loading="eager" decoding="async" />`;
 }
 
+let jobNavigationObserver;
+function positionMobileJobAction() {
+  jobNavigationObserver?.disconnect();
+  const rootStyle = document.documentElement.style;
+  rootStyle.removeProperty("--job-navigation-height");
+  const nav = root.querySelector(".bottom-nav");
+  if (!nav || !root.querySelector(".job-mobile-action")) return;
+  const measure = () => {
+    const height = nav.getBoundingClientRect().height;
+    if (height) rootStyle.setProperty("--job-navigation-height", height + "px");
+    else rootStyle.removeProperty("--job-navigation-height");
+  };
+  measure();
+  if (typeof ResizeObserver === "function") {
+    jobNavigationObserver = new ResizeObserver(measure);
+    jobNavigationObserver.observe(nav);
+  }
+}
+
 function shell(content, options = {}) {
   const { showNav = true, topbar = null, screen = "" } = options;
   const previousContent = document.getElementById("workspace-content");
@@ -1240,6 +1259,7 @@ function shell(content, options = {}) {
   root.innerHTML = `<a class="skip-content" href="#workspace-content">${en ? "Skip to content" : "انتقل إلى المحتوى"}</a>
     <div class="phone${showNav ? "" : " standalone"}" data-screen="${esc(screen)}">${sideNav}${topbar || renderTopbar()}
       <main id="workspace-content" tabindex="-1">${content}</main>${bottomNav}</div>`;
+  positionMobileJobAction();
   setupEvents();
   if (hadContentFocus) document.getElementById("workspace-content").focus({ preventScroll: true });
   restoreReadingPosition();
