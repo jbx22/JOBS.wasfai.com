@@ -5,5 +5,5 @@ module.exports = defineConfig({
   reporter: "line",
   workers: 2,
   use: { baseURL: "http://127.0.0.1:8787", launchOptions: { executablePath: "/usr/bin/google-chrome" } },
-  webServer: { command: "node qa/jobs87-serve.mjs", url: "http://127.0.0.1:8787/app" },
+  webServer: { command: "node jobs87-serve.mjs", url: "http://127.0.0.1:8787/app" },
 });
