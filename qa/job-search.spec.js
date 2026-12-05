@@ -407,6 +407,7 @@ test.describe("phone touch navigation", () => {
     await page.goto("/jobs?view=browse&q=Mechanical&city=Jubail&lang=en");
     const filters = page.getByRole("group", { name: "Applied filters" });
     const city = filters.getByRole("link", { name: /Remove filter · City · Jubail/ });
+    await expect(page.locator(".job-search-card").first()).toBeVisible();
     await expect(city).toBeVisible();
     const button = await city.boundingBox();
     expect(button.height).toBeGreaterThanOrEqual(44);
@@ -425,10 +426,10 @@ test.describe("phone touch navigation", () => {
     await page.goto("/jobs/" + vacancy.id + "?tab=overview&lang=en");
     const action = page.getByRole("link", { name: "Tailor my résumé and cover letter" });
     await expect(action).toBeVisible();
-    const nav = await page.locator(".bottom-nav").boundingBox();
-    const control = await action.boundingBox();
-    expect(control.height).toBeGreaterThanOrEqual(44);
-    expect(control.y + control.height).toBeLessThanOrEqual(nav.y);
+    await expect.poll(() => action.evaluate(control => {
+      const bounds = control.getBoundingClientRect();
+      return bounds.height >= 44 && bounds.bottom <= document.querySelector(".bottom-nav").getBoundingClientRect().top;
+    })).toBe(true);
     await expect(page.locator("[data-vacancy-apply]")).toHaveAttribute("href", vacancy.source_url);
     await action.tap();
     await expect(page.locator('[data-tab="resume"]')).toHaveAttribute("aria-pressed", "true");
