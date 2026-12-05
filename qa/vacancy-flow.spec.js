@@ -57,15 +57,15 @@ async function openFlow(page, options = {}) {
   return calls;
 }
 
-test("external vacancy names its destination, keeps the save link secondary and fits mobile", async ({ page }) => {
+test("external vacancy offers tailoring first and names the employer destination", async ({ page }) => {
   const calls = await openFlow(page, { vacancy: { ...job, kind: "ingested", public_id: "i-example", source_url: "https://careers.example.test/jobs/42" }, path: "/vacancies/i-example?lang=en" });
   await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
   const apply = page.getByRole("link", { name: "Apply on careers.example.test" });
   await expect(apply).toHaveAttribute("href", "https://careers.example.test/jobs/42");
   await expect(apply).toHaveAttribute("target", "_blank");
-  await expect(page.getByRole("link", { name: "Save and tailor my résumé" })).toHaveAttribute("href", "/jobs?view=browse&vacancy=i-example");
+  await expect(page.getByRole("link", { name: "Prepare CV and cover letter" })).toHaveAttribute("href", "/jobs?view=browse&vacancy=i-example&lang=en");
   await expect(page.getByText("From 15,000 SAR/month")).toBeVisible();
-  await expect(page.locator("main .primary")).toHaveCount(1);
+  await expect(page.locator("main .primary")).toHaveText("Prepare CV and cover letter");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(calls.auth).toBe(0);
 });

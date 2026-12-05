@@ -1,6 +1,6 @@
 {
-  "current": 86,
-  "lastDescription": "Carry vacancy-specific résumés and cover letters through application and follow-up",
+  "current": 87,
+  "lastDescription": "Open source vacancies directly and guide applicants from résumé matches to tailored documents",
   "lastAt": "2026-12-05",
   "history": [
     {
@@ -421,6 +421,11 @@
     {
       "n": 86,
       "description": "Carry vacancy-specific résumés and cover letters through application and follow-up",
+      "at": "2026-12-05"
+    },
+    {
+      "n": 87,
+      "description": "Open source vacancies directly and guide applicants from résumé matches to tailored documents",
       "at": "2026-12-05"
     }
   ]

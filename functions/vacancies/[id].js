@@ -46,13 +46,14 @@ export function vacancyPage(job, lang, searchParams) {
     action = `<details class="vacancy-apply" id="apply" tabindex="-1"><summary>${en ? "Apply on Jobs Wasfai" : "تقدّم عبر وظائف وصفي"}</summary><div data-apply-job="${e(job.id)}"><p role="status">${en ? "Checking your account…" : "جارٍ التحقق من حسابك…"}</p></div></details>`;
   } else if (external) {
     const host = new URL(external).hostname;
-    action = `<div class="vacancy-external"><a class="btn primary" href="${e(external)}" target="_blank" rel="noopener noreferrer nofollow" data-employer-vacancy="${e(job.public_id)}" aria-describedby="vacancy-destination">${en ? "Apply on " : "تقدّم عبر "}<bdi>${e(host)}</bdi></a><p class="muted" id="vacancy-destination">${en ? "The original posting opens in a new tab. Complete your application there." : "يفتح الإعلان الأصلي في علامة تبويب جديدة. أكمل طلبك هناك."}</p></div>`;
+    action = `<div class="vacancy-external"><a class="btn outline" href="${e(external)}" target="_blank" rel="noopener noreferrer nofollow" data-employer-vacancy="${e(job.public_id)}" aria-describedby="vacancy-destination">${en ? "Apply on " : "تقدّم عبر "}<bdi>${e(host)}</bdi></a><p class="muted" id="vacancy-destination">${en ? "The original posting opens in a new tab. Complete your application there." : "يفتح الإعلان الأصلي في علامة تبويب جديدة. أكمل طلبك هناك."}</p></div>`;
   } else {
     action = `<p>${en ? "An application link is currently unavailable." : "رابط التقديم غير متاح حالياً."}</p>`;
   }
   return page(job.title, `<article class="vacancy-content"><p class="vacancy-company" dir="auto">${e(job.company_name)}</p>
-    <dl class="vacancy-facts">${facts}</dl><div class="vacancy-actions">${action}
-    <a class="vacancy-save" href="/jobs?view=browse&amp;vacancy=${encodeURIComponent(job.public_id)}">${en ? "Save and tailor my résumé" : "حفظ الوظيفة وتخصيص سيرتي"}</a></div>
+    <dl class="vacancy-facts">${facts}</dl><div class="vacancy-actions">
+    <a class="btn primary vacancy-save" href="/jobs?view=browse&amp;vacancy=${encodeURIComponent(job.public_id)}${en ? "&amp;lang=en" : ""}">${en ? "Prepare CV and cover letter" : "جهّز السيرة وخطاب التقديم"}</a>
+    ${action}</div>
     ${description ? `<section class="vacancy-description"><h2>${en ? "Job description" : "وصف الوظيفة"}</h2><div class="job-description" dir="auto">${e(description)}</div></section>` : ""}</article>`,
     { path, lang, searchParams, description: description.slice(0, 160), schema: jobPosting(job) });
 }

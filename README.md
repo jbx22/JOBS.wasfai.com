@@ -64,16 +64,15 @@ The Jobs workspace implements these workflows in its own UI. Its [MIT-licensed C
 - `POST /api/export-package` exports approved kits as `.docx` or Arabic-shaped `.pdf`. PDF requests are authenticated and forwarded to the token-protected Cloudflare Container Typst renderer; no lightweight Helvetica fallback is used.
 - Account workspace documents are stored independently in D1 (`user_state_documents`) with per-document revisions and optimistic conflict detection. The legacy JSON blob is retained only as a rollback copy during migration.
 
-## Resume-first crawling and matching
+## Applicant workflow
 
-The crawler follows the three-reference-repo concept: profile first, human approval, then matched jobs and tailored documents.
+1. In **سيرتي**, sign in and upload or paste the original résumé. Review the extracted facts and confirm the target role and preferred locations. You can improve the master résumé before searching.
+2. Open **وظائف تناسب سيرتي**. Compare the verified matches, the evidence for each match, and any requirements that need checking.
+3. Open the exact vacancy and choose **جهّز السيرة وخطاب التقديم**. Save the job, then generate and review the tailored résumé and cover letter against that posting.
+4. Approve the documents and continue to the application. The native JOBS form offers the approved documents. For an external listing, download them and attach them on the employer’s site.
+5. Use **المتابعة** to find the vacancy again and schedule follow-up. JOBS records when the employer’s site was opened. Confirm a submission after sending it.
 
-1. Subscriber uploads or pastes the original resume.
-2. DeepSeek resume coach improves the master resume without inventing facts.
-3. Subscriber approves the improved master resume.
-4. The approved resume provides target titles, search keywords, locations, seniority, and matching signals.
-5. Cloudflare D1/Queues/Cron ingestion gathers jobs from approved sources.
-6. Matching filters and scores jobs against the approved resume, then AI Writer tailors the approved resume to each job's requirements before export.
+**الإعدادات → مصادر الوظائف** is for checking particular sources. A source with indexed vacancies links directly to its filtered list. An official careers site can also be opened separately.
 
 DeepSeek helps with resume improvement, search-intent extraction, matching explanations, and final job-specific tailoring. It does not replace source-specific parsers or approved APIs; crawlers still need per-source rules, dedupe, robots/legal posture, and quality filters so category pages are not stored as jobs.
 

@@ -146,6 +146,14 @@ export async function listPublicJobs(env, filters = {}, limit = 40, offset = 0) 
   return readPage(db, publicQuery(filters), max, start);
 }
 
+export async function getPublicSource(env, id) {
+  if (typeof id !== "string" || !/^[a-zA-Z0-9_-]{1,120}$/.test(id)) return null;
+  const db = getJobDb(env);
+  if (!db) return null;
+  return db.prepare(`SELECT id, label FROM sources
+    WHERE id=? AND visibility='central' AND owner_user_id='' AND enabled=1`).bind(id).first();
+}
+
 export async function countPublicJobs(env) {
   return countQuery(await publicDb(env), publicQuery());
 }
