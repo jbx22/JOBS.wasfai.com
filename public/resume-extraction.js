@@ -1,4 +1,4 @@
-import { assessResumeText, resumeContacts } from "./resume-text-quality.js";
+import { assessResumeText, decodeResumeText, resumeContacts } from "./resume-text-quality.js";
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_XML_BYTES = 12 * 1024 * 1024;
@@ -10,7 +10,7 @@ const messages = {
   RESUME_FILE_EMPTY: 'الملف فارغ. اختر نسخة تحتوي على نص السيرة.',
   RESUME_FILE_TOO_LARGE: 'الحد الأقصى لحجم ملف السيرة 10 ميبيبايت. صغّر حجم الملف أو الصق نصه.',
   RESUME_FILE_TYPE: 'اختر ملف PDF أو DOCX أو TXT أو MD.',
-  RESUME_FILE_BINARY: 'تعذرت قراءة الملف كنص. احفظه بترميز UTF-8 أو استخدم PDF أو DOCX.',
+  RESUME_FILE_BINARY: 'تعذرت قراءة الملف كنص. احفظه بترميز UTF-8 أو Unicode ثم أعد رفعه، أو استخدم PDF أو DOCX.',
   DOC_LEGACY_UNSUPPORTED: 'ملف DOC القديم غير مدعوم. احفظه بصيغة DOCX أو PDF ثم أعد رفعه.',
   DOCX_INVALID: 'تعذرت قراءة مستند Word. افتحه ثم احفظ نسخة DOCX جديدة أو الصق النص.',
   DOCX_TOO_LARGE: 'يتجاوز نص مستند Word حد القراءة. ارفع نسخة أقصر أو الصق نص السيرة.',
@@ -38,12 +38,9 @@ export async function extractResumeFileText(file, onProgress = () => {}) {
   if (extension === 'docx') return extractDocx(file);
   if (extension === 'doc') throw failure('DOC_LEGACY_UNSUPPORTED');
   if (!['txt', 'md', 'text'].includes(extension)) throw failure('RESUME_FILE_TYPE');
-  const bytes = await file.arrayBuffer();
-  try {
-    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-    if (text.includes('\0')) throw failure('RESUME_FILE_BINARY');
-    return text.trim();
-  } catch { throw failure('RESUME_FILE_BINARY'); }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  try { return decodeResumeText(bytes).trim(); }
+  catch { throw failure('RESUME_FILE_BINARY'); }
 }
 
 // Cap the inflated XML while streaming, even if the ZIP directory reports a different size.
@@ -117,7 +114,7 @@ async function extractDocx(file) {
 function pdfPageText(items) {
   const rows = [];
   for (const item of items) {
-    const text = item.str?.trim();
+    const text = item.str?.replace(/[\uFB50-\uFDFF\uFE70-\uFEFC]/gu, letter => letter.normalize('NFKC')).trim();
     if (!text) continue;
     const [, , , , x, y] = item.transform;
     let row = rows.find(candidate => Math.abs(candidate.y - y) < 3);
@@ -125,11 +122,23 @@ function pdfPageText(items) {
       row = { y, parts: [] };
       rows.push(row);
     }
-    row.parts.push({ text, x, rtl: item.dir === 'rtl' });
+    row.parts.push({ text, x, width: Math.abs(item.width), height: Math.abs(item.height), rtl: item.dir === 'rtl' });
   }
   return rows.sort((a, b) => b.y - a.y).map(row => {
     const rtl = row.parts.some(part => part.rtl);
-    return row.parts.sort((a, b) => rtl ? b.x - a.x : a.x - b.x).map(part => part.text).join(' ');
+    row.parts.sort((a, b) => rtl ? b.x - a.x : a.x - b.x);
+    return row.parts.map((part, index) => {
+      if (!index) return part.text;
+      const previous = row.parts[index - 1];
+      const gap = previous.x - part.x - part.width;
+      // Some RTL fonts emit a separate item for each glyph. Keep word gaps while
+      // rejoining touching Arabic glyphs. PDF.js already orders letters within each item.
+      const touchingGlyphs = rtl && previous.rtl && part.rtl
+        && Math.abs(gap) <= Math.min(previous.height, part.height) * 0.1
+        && /^\p{Script=Arabic}/u.test(part.text) && /\p{Script=Arabic}\p{M}*$/u.test(previous.text)
+        && [previous, part].some(fragment => /^\p{Script=Arabic}\p{M}*$/u.test(fragment.text));
+      return (touchingGlyphs ? '' : ' ') + part.text;
+    }).join('');
   }).join('\n');
 }
 

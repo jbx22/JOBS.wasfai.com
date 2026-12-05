@@ -223,3 +223,41 @@ test("timeout and rate-limited coaching retain only grounded source fields for r
     timeout = true;
   }
 });
+
+test("a complete Arabic draft is returned when the English translation is incomplete", async (t) => {
+  const original = [
+    "الاسم الكامل: ريم ناصر يوسف",
+    "المسمى الوظيفي: مهندسة ميكانيكية",
+    "مكان الإقامة: الرياض",
+    "المهارات الفنية: تخطيط الصيانة وإدارة المخاطر",
+    "الخبرة العملية",
+    "أشرفت على الصيانة الوقائية لمعدات المصنع من ٢٠١٩ إلى ٢٠٢٣.",
+  ].join("\n");
+  const arabic = [
+    "ريم ناصر يوسف | مهندسة ميكانيكية",
+    "الرياض",
+    "الخبرة العملية",
+    "أشرفت على الصيانة الوقائية لمعدات المصنع بين ٢٠١٩ و٢٠٢٣.",
+    "المهارات: تخطيط الصيانة وإدارة المخاطر",
+  ].join("\n");
+  let attempts = 0;
+  const { addUser } = gatewayFixture(t, { otherFetch: (_url, init) => {
+    attempts++;
+    const prompt = JSON.parse(JSON.parse(init.body).messages[1].content);
+    assert.match(prompt.rules.join(" "), /Complete ar_master_resume/);
+    return completion(JSON.stringify({ ar_master_resume: arabic, en_master_resume: "مهندسة ميكانيكية", profile_evidence: {
+      resume_regions: ["الرياض", "لندن"],
+    } }));
+  } });
+  addUser();
+  const result = await coach({ env, request: await request({ profile: { resume_text: original }, locale: "ar" }) });
+  const body = await result.json();
+  assert.equal(result.status, 200);
+  assert.equal(attempts, 1);
+  assert.equal(body.ar_master_resume, arabic);
+  assert.equal(body.en_master_resume, "");
+  assert.equal(body.source_profile.display_name, "ريم ناصر يوسف");
+  assert.equal(body.source_profile.target_roles, "مهندسة ميكانيكية");
+  assert.equal(body.source_profile.target_locations, "الرياض");
+  assert.equal(body.source_profile.resume_regions, "الرياض");
+});

@@ -30,3 +30,11 @@ test('the text picker and encrypted storage accept the same .text filename', asy
   assert.equal(await extractResumeFileText(file), 'مهندسة جودة');
   assert.equal(validateFile(file, new Uint8Array(await file.arrayBuffer())).type, 'text/plain');
 });
+
+test("reads and accepts an Arabic Windows Unicode résumé for encrypted storage", async () => {
+  const original = "ريم ناصر يوسف\r\nمهندسة ميكانيكية\r\nالخبرة العملية في الصيانة الوقائية للمعدات";
+  const bytes = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(original, "utf16le")]);
+  const file = new File([bytes], "سيرة ذاتية.txt", { type: "text/plain" });
+  assert.equal(await extractResumeFileText(file), original);
+  assert.deepEqual(validateFile(file, bytes), { type: "text/plain", name: "سيرة ذاتية.txt" });
+});

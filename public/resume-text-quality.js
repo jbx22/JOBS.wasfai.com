@@ -14,6 +14,22 @@ export function resumeContacts(text) {
   return (String(text || '').match(CONTACT) || []).filter(isContact);
 }
 
+export function isArabicResume(value) {
+  const text = String(value || '').normalize('NFKC').replace(CONTACT, '');
+  const letters = text.match(/\p{L}/gu) || [];
+  const arabicLetters = letters.filter(letter => /\p{Script=Arabic}/u.test(letter)).length;
+  return arabicLetters >= 12 && arabicLetters * 2 >= letters.length;
+}
+
+export function decodeResumeText(bytes) {
+  const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le'
+    : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be'
+    : 'utf-8';
+  const text = new TextDecoder(encoding, { fatal: true }).decode(bytes);
+  if (text.includes('\0')) throw new TypeError('Unexpected NUL in résumé text');
+  return text;
+}
+
 export function assessResumeText(value) {
   const text = String(value || '').normalize('NFKC').replace(/[\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\u0640]/gu, '').replace(CONTACT, value => isContact(value) ? ' ' : value);
   const artifacts = (text.match(ARTIFACT) || []).length;

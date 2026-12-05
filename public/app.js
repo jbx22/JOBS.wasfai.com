@@ -4,7 +4,7 @@ import { PERSONAL_AI_MODELS, PERSONAL_SOURCE, aiDisclosure, personalErrorText } 
 
 import { safeReturnPath } from "./return-path.js";
 import { inferResumeSignals, readableResumeText } from "./resume-signals.js";
-import { assessResumeText } from "./resume-text-quality.js";
+import { assessResumeText, isArabicResume } from "./resume-text-quality.js";
 import { extractResumeFileText, resumeExtractionErrorMessage } from "./resume-extraction.js";
 
 /* ---------------- Constants ---------------- */
@@ -247,27 +247,25 @@ function applyPreferences() {
   document.body.dataset.theme = theme;
 }
 
+let preferredLocale = "ar";
+
 function loadPreferences() {
   try {
     const value = JSON.parse(localStorage.getItem("jobs.wasfai.preferences") || "null") || {};
-    state.locale = value.version === 2 && value.locale === "en" ? "en" : "ar";
+    preferredLocale = value.version === 2 && value.locale === "en" ? "en" : "ar";
     state.theme = value.theme === "dark" ? "dark" : "light";
   } catch {
-    state.locale = "ar";
+    preferredLocale = "ar";
     state.theme = "light";
   }
   const language = new URLSearchParams(location.search).get("lang");
-  if (language === "en" || language === "ar") {
-    state.locale = language;
-    savePreferences();
-  } else {
-    applyPreferences();
-  }
+  state.locale = language === "en" || language === "ar" ? language : preferredLocale;
+  applyPreferences();
 }
 
 function savePreferences() {
   try {
-    localStorage.setItem("jobs.wasfai.preferences", JSON.stringify({ version: 2, locale: state.locale, theme: state.theme }));
+    localStorage.setItem("jobs.wasfai.preferences", JSON.stringify({ version: 2, locale: preferredLocale, theme: state.theme }));
   } catch {
     // Preferences remain in memory for this session.
   }
@@ -719,7 +717,7 @@ async function importProfileResume(file, savedFile = null) {
     }
   };
   try {
-    progress("جاري قراءة ملف السيرة…");
+    progress(accountLabel("جارٍ قراءة ملف السيرة…", "Reading your résumé file…"));
     if (savedFile) {
       const response = await accountFetch(`/api/resumes/${encodeURIComponent(savedFile.id)}`, { cache: "no-store" });
       if (!response.ok) throw Object.assign(new Error(), { code: "SAVED_FILE_UNAVAILABLE" });
@@ -730,7 +728,7 @@ async function importProfileResume(file, savedFile = null) {
     checkContext();
     let storageFailed = false;
     if (!savedFile && state.session?.authenticated) {
-      progress("جاري حفظ الملف الأصلي مشفراً…");
+      progress(accountLabel("جارٍ حفظ الملف الأصلي مشفراً…", "Saving the encrypted original…"));
       try {
         const stored = await uploadResumeFile(file);
         checkContext();
@@ -743,11 +741,13 @@ async function importProfileResume(file, savedFile = null) {
     if (previousText !== text) resetResumeCoach();
     applyResumeSignalsFromText(text, previousText === text);
     state.profile.resume_filename = file.name;
+    const profileSummary = document.querySelector("[data-profile-summary]");
+    if (profileSummary) profileSummary.open = true;
     saveLocalProfile(state.profile);
     saveLocalAiWriterState();
     state.action = storageFailed
       ? { pending: "", message: "", error: "استخرجنا النص وهو جاهز للتحسين، لكن تعذر حفظ نسخة الملف الأصلي في الحساب." }
-      : { pending: "", message: "تم استخراج نص السيرة. يمكنك مراجعته ثم تحسينه باستخدام DeepSeek.", error: "" };
+      : { pending: "", message: accountLabel("تم استخراج النص وتعبئة البيانات المتاحة. يمكنك مراجعتها ثم تحسين السيرة.", "We extracted the text and populated the available profile fields. Review them before improving your résumé."), error: "" };
   } catch (error) {
     const message = error.code === "SAVED_FILE_UNAVAILABLE"
       ? "تعذر تنزيل ملف السيرة المحفوظ. أعد رفع الملف من جهازك."
@@ -767,16 +767,20 @@ function originalResumeReady(profile = state.profile) {
 function approvedImprovement() {
   const master = state.masterResume || {};
   return Boolean(originalResumeReady() && state.approvedMasterResume && master.source !== "original"
-    && readableResumeText(master.ar) && readableResumeText(master.en));
+    && readableImprovedResume(master.ar, master.en));
 }
 
 function masterResumeReady() {
   return Boolean(originalResumeReady() && state.approvedMasterResume);
 }
 
+function readableImprovedResume(arabic, english) {
+  return readableResumeText(arabic) && (readableResumeText(english) || !english?.trim() && isArabicResume(state.profile?.resume_text));
+}
+
 function usableCoachDraft(coach = state.resumeCoach) {
   return Boolean(originalResumeReady() && ["deepseek", PERSONAL_SOURCE].includes(coach?.provider)
-    && readableResumeText(coach.ar_master_resume) && readableResumeText(coach.en_master_resume));
+    && readableImprovedResume(coach.ar_master_resume, coach.en_master_resume));
 }
 
 function approvedProfile() {
@@ -2522,7 +2526,8 @@ function renderResumeCoach() {
   const keywords = coach?.search_profile?.keywords;
   const proposedTitles = Array.isArray(titles) ? titles.slice(0, 6) : [];
   const proposedTerms = Array.isArray(keywords) ? keywords.slice(0, 8) : [];
-  const documents = state.locale === "en" ? ["en", "ar"] : ["ar", "en"];
+  const documents = (state.locale === "en" ? ["en", "ar"] : ["ar", "en"])
+    .filter(language => coach?.[language + "_master_resume"]?.trim());
   return `<section class="section-block account-block resume-coach ${approved ? "approved" : ""}" aria-labelledby="coach-heading">
     <div class="account-section-head">
       <h2 id="coach-heading">${t("مدرب السيرة بالذكاء الاصطناعي", "AI résumé coach")}</h2>
@@ -2534,11 +2539,13 @@ function renderResumeCoach() {
     <button class="btn primary" data-resume-coach ${ready && signedIn && !pending && !aiBlocked() ? "" : "disabled"}>${iconSpark()} ${pending ? t("جارٍ تحسين السيرة…", "Improving résumé…") : t("تحسين السيرة الكاملة", "Improve my full résumé")}</button>
     ${state.action.context === "resume-coach" || state.action.pending === "resume-coach" ? banner() : ""}
     ${coach ? `<div class="account-drafts" data-coach-draft>
-      <p class="account-note">${t("راجع التفاصيل والتواريخ في النسختين قبل اعتمادهما وتنزيلهما.", "Review the details and dates in both versions before approving and downloading them.")}</p>
+      <p class="account-note">${documents.length === 1
+        ? t("النسخة العربية جاهزة للمراجعة. لم تكتمل الترجمة الإنجليزية.", "The Arabic résumé is ready for review. The English translation is incomplete.")
+        : t("راجع التفاصيل والتواريخ في النسختين قبل اعتمادهما وتنزيلهما.", "Review the details and dates in both versions before approving and downloading them.")}</p>
       ${documents.map(language => {
         const label = language === "ar" ? t("السيرة العربية المحسنة", "Improved Arabic résumé") : t("السيرة الإنجليزية المحسنة", "Improved English résumé");
         const old = document.querySelector(`[data-draft-language="${language}"]`);
-        return `<details class="account-disclosure" data-draft-language="${language}" ${(old ? old.open : language === documents[0]) ? "open" : ""}>
+        return `<details class="account-disclosure" data-draft-language="${language}" ${(old ? old.open : (documents.length === 1 || language === documents[0])) ? "open" : ""}>
           <summary>${label}</summary>
           <div class="account-disclosure-body"><textarea class="document-editor" aria-label="${label}" dir="${language === "ar" ? "rtl" : "ltr"}" lang="${language}" data-master-resume="${language}">${esc(coach[language + "_master_resume"] || "")}</textarea>
             ${masterDownloadButton(language, approved)}</div></details>`;
@@ -2844,6 +2851,7 @@ function setupEvents() {
   if (localeToggle) {
     localeToggle.addEventListener("click", () => {
       state.locale = state.locale === "en" ? "ar" : "en";
+      preferredLocale = state.locale;
       const url = new URL(location.href);
       if (url.searchParams.has("lang")) {
         url.searchParams.set("lang", state.locale);
@@ -3426,7 +3434,7 @@ function setupEvents() {
         accountLabel("جارٍ تحسين السيرة الأصلية…", "Improving your original résumé…"),
         accountLabel("أصبحت مسودة السيرة المحسنة جاهزة للمراجعة", "Your improved résumé is ready to review"),
         async () => {
-          const draft = await candidateAiRequest("/api/resume-coach", { profile }, billingSelection("deepseek"));
+          const draft = await candidateAiRequest("/api/resume-coach", { profile, locale: state.locale }, billingSelection("deepseek"));
           if (profile.resume_text !== state.profile?.resume_text || owner !== accountId()) {
             const error = new Error("Resume changed during generation");
             error.code = "RESUME_CHANGED";
@@ -3591,7 +3599,7 @@ function setupEvents() {
       const key = e.target.dataset.profileField;
       if (state.profile?.[key] === e.target.value) return;
       const recovering = key === "resume_text" && e.target.hasAttribute("data-damaged-source");
-      state.profile = { ...(state.profile || {}), [key]: e.target.value };
+      if (key !== "resume_text") state.profile = { ...(state.profile || {}), [key]: e.target.value };
       if (!["resume_text", "resume_filename"].includes(key)) {
         state.profile.resume_edited_fields = [...new Set([...(state.profile.resume_edited_fields || []), key])];
       }
@@ -3604,14 +3612,18 @@ function setupEvents() {
         }
         resetResumeCoach();
         const ready = readableResumeText(e.target.value);
+        const previouslyReady = originalResumeReady();
         if (ready) {
           applyResumeSignalsFromText(e.target.value);
         } else {
+          state.profile = { ...(state.profile || {}), resume_text: e.target.value };
           for (const field of RESUME_DERIVED_FIELDS) {
             if (!state.profile.resume_edited_fields?.includes(field)) state.profile[field] = "";
           }
         }
-        for (const field of document.querySelectorAll("[data-profile-summary] [data-profile-field]")) {
+        const profileSummary = document.querySelector("[data-profile-summary]");
+        if (ready && !previouslyReady && profileSummary) profileSummary.open = true;
+        for (const field of profileSummary?.querySelectorAll("[data-profile-field]") || []) {
           field.value = state.profile[field.dataset.profileField] || "";
         }
         const damaged = !ready && Boolean(e.target.value.trim());

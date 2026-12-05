@@ -1,5 +1,6 @@
 import { getAuthenticatedUser, json } from "../_state.js";
 import { getJobDb } from "../_db.js";
+import { decodeResumeText } from "../../../public/resume-text-quality.js";
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
@@ -51,7 +52,10 @@ export function validateFile(file, bytes) {
   const lower = file.name.toLowerCase();
   if (!rule.extensions.some((extension) => lower.endsWith(extension))) return { error: "The filename extension does not match its type.", code: "FILE_EXTENSION_INVALID" };
   if (rule.signature && !rule.signature.every((value, index) => bytes[index] === value)) return { error: "The file contents do not match the declared format.", code: "FILE_SIGNATURE_INVALID" };
-  if (type.startsWith("text/") && hasBinaryNull(bytes)) return { error: "The text résumé contains binary data.", code: "FILE_CONTENT_INVALID" };
+  if (type.startsWith("text/")) {
+    try { decodeResumeText(bytes); }
+    catch { return { error: "The text résumé is not valid Unicode.", code: "FILE_CONTENT_INVALID" }; }
+  }
   return { type, name: safeFilename(file.name) };
 }
 
@@ -103,10 +107,6 @@ function normalizeType(type, filename) {
 
 function safeFilename(value) {
   return String(value).normalize("NFKC").replace(/[\u0000-\u001f\u007f/\\]/g, "_").slice(0, 180);
-}
-
-function hasBinaryNull(bytes) {
-  return bytes.slice(0, Math.min(bytes.length, 8192)).includes(0);
 }
 
 async function importKey(encodedKey) {

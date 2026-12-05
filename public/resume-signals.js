@@ -1,11 +1,11 @@
 import { assessResumeText } from "./resume-text-quality.js";
 
 const fields = {
-  display_name: /^(?:full name|name|الاسم(?: الكامل)?|الإسم(?: الكامل)?)$/iu,
-  target_roles: /^(?:target (?:roles?|positions?)|(?:job|professional|desired|career) titles?|title|position|current (?:role|position)|desired (?:role|position)|occupation|profession|role|المسمى(?: الوظيفي)?|المهنة|الدور(?: المستهدف)?|الوظيفة المستهدفة|المسمى المهني|الوظيفة(?: الحالية)?)$/iu,
-  target_locations: /^(?:preferred locations?|target locations?|locations?|city|home base|based in|place of residence|الموقع(?: الجغرافي)?|المدن(?: المستهدفة)?|مكان الإقامة|محل الإقامة|المدينة|مدينة الإقامة)$/iu,
+  display_name: /^(?:full name|name|(?:الاسم|الإسم|الأسم)(?: الكامل| الثلاثي| الرباعي)?|اسم المتقدم(?:ة)?)$/iu,
+  target_roles: /^(?:target (?:roles?|positions?)|(?:job|professional|desired|career) titles?|title|position|current (?:role|position)|desired (?:role|position)|occupation|profession|role|المسمى(?: الوظيفي)?|المهنة|الدور(?: المستهدف)?|الوظيفة المستهدفة|المسمى المهني|الوظيفة(?: الحالية| المطلوبة| المستهدفة)?)$/iu,
+  target_locations: /^(?:preferred locations?|target locations?|locations?|city|home base|based in|place of residence|الموقع(?: الجغرافي)?|المدن(?: المستهدفة)?|مكان الإقامة|محل الإقامة|المدينة(?: الحالية| المستهدفة)?|مدينة الإقامة)$/iu,
   resume_skills: /^(?:(?:(?:core|key|technical|professional|soft|hard)\s+)?(?:skills|competencies)|areas of expertise|(?:skills|tools)\s*(?:&|and|\/)\s*(?:abilities|expertise|tools|technologies|software|skills)|(?:digital|computer|transferable|interpersonal|customer service) skills|مهارات(?: و?ال[\p{Script=Arabic}\p{M}]+){0,4}|(?:المهارات|الكفاءات)(?: و?ال[\p{Script=Arabic}\p{M}]+){0,4})$/iu,
-  resume_languages: /^(?:(?:spoken |foreign )?languages?|اللغات(?: الأجنبية| التي أتحدثها)?)$/iu,
+  resume_languages: /^(?:(?:spoken |foreign )?languages?|اللغات(?: الأجنبية| التي أتحدثها| وإتقانها)?)$/iu,
   resume_seniority: /^(?:seniority(?: level)?|level|المستوى(?: الوظيفي| المهني)?)$/iu,
   resume_regions: /^(?:regions?|markets?|المناطق|النطاق|الأسواق)$/iu,
   resume_work_examples: /^(?:(?:key |selected |notable )?(?:achievements|accomplishments|projects)|work examples|examples|volunteer projects|academic projects|coursework projects|(?:ال)?نتائج(?: تنفيذية| مهنية| رئيسية| بارزة| مختارة){0,3}|(?:(?:أبرز|أهم|اهم) )?(?:الإنجازات|الانجازات|المشاريع|المشروعات|الأمثلة)(?: و?ال[\p{Script=Arabic}\p{M}]+){0,4})$/iu,
@@ -17,7 +17,8 @@ const experience = /^(?:(?:work|professional|relevant|employment)\s+)?(?:history
 
 function heading(line) {
   const match = line.match(/^(.+?)(?:\s*[:：\t]\s*|\s+[-–—]\s+)(.*)$/u);
-  const label = (match ? match[1] : line).replace(/^(?:#+|[\p{Nd}]+[.)-])\s*|\s*[:：]+$/gu, "").trim();
+  const label = (match ? match[1] : line).replace(/^(?:#+|[\p{Nd}]+[.)-])\s*|\s*[:：]+$/gu, "")
+    .replace(/[^\S\r\n]+/gu, " ").replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]/gu, "").trim();
   if (/^(?:curriculum vitae|résumé|resume|cv|السيرة الذاتية)$/iu.test(label)) return { key: "document", value: "" };
   for (const [key, pattern] of Object.entries(fields)) {
     if (pattern.test(label)) return { key, value: match?.[2]?.trim() || "" };
@@ -45,10 +46,12 @@ function nameLine(line) {
 
 function resumeLines(text) {
   // PDF table exports often keep several labelled fields on one line.
-  return String(text || "").split(/\r?\n/u).flatMap(line => {
-    const cells = line.split(/\s*\|\s*/u);
-    return cells.length > 1 && cells.every(cell => heading(cell)?.value) ? cells : [line];
-  }).map(line => line.replace(/^\s*[-*•▪●]\s*/u, "").trim()).filter(Boolean);
+  return String(text || "").normalize("NFKC")
+    .replace(/[\u061c\u0640\u200b-\u200f\u202a-\u202e\u2066-\u2069]/gu, "")
+    .split(/\r\n?|\n/u).flatMap(line => {
+      const cells = line.split(/\s*\|\s*/u);
+      return cells.length > 1 && cells.every(cell => heading(cell)?.value) ? cells : [line];
+    }).map(line => line.replace(/^\s*[-*•▪●]\s*/u, "").trim()).filter(Boolean);
 }
 
 function roleInLines(lines) {
