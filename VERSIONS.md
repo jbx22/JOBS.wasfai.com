@@ -4,6 +4,7 @@ Sequential snapshots of the project. Each version is a frozen copy of the source
 
 | Version | Date | Description |
 | --- | --- | --- |
+| jobs86 | 2026-12-05 | Carry vacancy-specific résumés and cover letters through application and follow-up |
 | jobs85 | 2026-12-05 | Keep Arabic as the default and repair Arabic résumé extraction, profile autofill and coaching |
 | jobs84 | 2026-11-29 | Restore the four-action applicant home with responsive Arabic and English navigation |
 | jobs83 | 2026-11-29 | Fill the résumé fields immediately after text input on mobile |

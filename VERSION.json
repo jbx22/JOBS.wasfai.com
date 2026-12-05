@@ -1,6 +1,6 @@
 {
-  "current": 85,
-  "lastDescription": "Keep Arabic as the default and repair Arabic résumé extraction, profile autofill and coaching",
+  "current": 86,
+  "lastDescription": "Carry vacancy-specific résumés and cover letters through application and follow-up",
   "lastAt": "2026-12-05",
   "history": [
     {
@@ -416,6 +416,11 @@
     {
       "n": 85,
       "description": "Keep Arabic as the default and repair Arabic résumé extraction, profile autofill and coaching",
+      "at": "2026-12-05"
+    },
+    {
+      "n": 86,
+      "description": "Carry vacancy-specific résumés and cover letters through application and follow-up",
       "at": "2026-12-05"
     }
   ]

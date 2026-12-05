@@ -2,6 +2,7 @@ import { getAuthenticatedUser, json } from "../_state.js";
 import { getJobDb } from "../_db.js";
 import { decodeResumeText } from "../../../public/resume-text-quality.js";
 
+export const APPLICATION_RESUME_PREFIX = "application-resumes/";
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 export const FILE_TABLE_SQL = `

@@ -1,8 +1,9 @@
 import { requireProtectedRequest } from "../_security.js";
 import { AuthError } from "../auth/_auth.js";
-import { json } from "../_state.js";
+import { json, readUserState } from "../_state.js";
 import { requireAdmin } from "../_admin.js";
-import { decryptFile, FILE_TABLE_SQL } from "../resumes/_files.js";
+import { APPLICATION_RESUME_PREFIX, decryptFile, encryptFile, FILE_TABLE_SQL, sha256 } from "../resumes/_files.js";
+import { buildDocx } from "../../../public/resume-docx.mjs";
 import { ensureRecruitmentSchema, invalid, jobInput, publicWebsite, recruitmentAccess, recruitmentEvent, textField, verifiedEmployer } from "../_recruitment.js";
 
 export async function onRequest(context) {
@@ -73,29 +74,9 @@ export async function onRequest(context) {
         WHERE a.job_id=? AND a.status<>'withdrawn' AND u.account_status='active' ORDER BY a.created_at DESC LIMIT 200`).bind(job.id).all();
       return json({ applications: results });
     }
-    if (parts[0] === "jobs" && parts[2] === "apply" && method === "POST") {
-      if (body.consent !== true) throw invalid("Consent to share your CV and contact details with this employer is required.");
-      const job = await db.prepare(`SELECT j.* FROM recruitment_jobs j JOIN employer_profiles p ON p.user_id=j.employer_id
-        JOIN users u ON u.id=j.employer_id
-        WHERE j.id=? AND j.status='published' AND p.status='verified' AND u.account_status='active' AND j.valid_through>?`)
-        .bind(parts[1], new Date().toISOString()).first();
-      if (!job) throw invalid("This job is no longer available.", 404, "JOB_NOT_FOUND");
-      if (job.employer_id === user.sub) throw invalid("You cannot apply to your own posting.");
-      if (!context.env?.RESUME_FILES || !context.env?.FILE_ENCRYPTION_KEY) throw invalid("Private CV storage is unavailable.", 503, "STORAGE_NOT_CONFIGURED");
-      await db.prepare(FILE_TABLE_SQL).run();
-      const resumeId = textField(body.resume_file_id, 1, 100, "CV");
-      const resume = await db.prepare("SELECT id FROM resume_files WHERE id=? AND user_id=? AND status='active'").bind(resumeId, user.sub).first();
-      if (!resume) throw invalid("Upload and select your own active CV.", 400, "CV_REQUIRED");
-      const existing = await db.prepare("SELECT id, status FROM recruitment_applications WHERE job_id=? AND candidate_id=?").bind(job.id, user.sub).first();
-      if (existing) throw invalid("You have already applied to this job.", 409, "ALREADY_APPLIED");
-      const id = crypto.randomUUID();
-      const note = body.cover_note ? textField(body.cover_note, 0, 4000, "Cover note") : "";
-      await db.batch([
-        db.prepare("INSERT INTO recruitment_applications(id, job_id, candidate_id, resume_file_id, cover_note, consented_at) VALUES (?, ?, ?, ?, ?, ?)")
-          .bind(id, job.id, user.sub, resumeId, note, new Date().toISOString()),
-        recruitmentEvent(db, user.sub, "application.submitted", id, { job_id: job.id }),
-      ]);
-      return json({ ok: true, id, status: "submitted" }, 201);
+    if (parts[0] === "jobs" && parts[2] === "apply" && !parts[3]) {
+      if (method === "GET") return await applicationMaterials(access, parts[1], new URL(context.request.url).searchParams.get("lang"));
+      if (method === "POST") return await submitApplication(context, access, parts[1], body);
     }
     if (parts[0] === "applications" && parts[1]) {
       const app = await db.prepare(`SELECT a.*, j.employer_id FROM recruitment_applications a
@@ -139,6 +120,104 @@ export async function onRequest(context) {
     console.error(JSON.stringify({ event: "recruitment.failed", name: error?.name, code: error?.code }));
     return json({ error: "Recruitment service is temporarily unavailable.", code: "RECRUITMENT_UNAVAILABLE" }, 503);
   }
+}
+
+async function openApplicationJob(db, jobId, candidateId) {
+  const job = await db.prepare(`SELECT j.*, p.company_name FROM recruitment_jobs j JOIN employer_profiles p ON p.user_id=j.employer_id
+    JOIN users u ON u.id=j.employer_id
+    WHERE j.id=? AND j.status='published' AND p.status='verified' AND u.account_status='active' AND j.valid_through>?`)
+    .bind(jobId, new Date().toISOString()).first();
+  if (!job) throw invalid("This job is no longer available.", 404, "JOB_NOT_FOUND");
+  if (job.employer_id === candidateId) throw invalid("You cannot apply to your own posting.");
+  return job;
+}
+
+async function existingApplication(db, jobId, candidateId) {
+  return db.prepare("SELECT id, status FROM recruitment_applications WHERE job_id=? AND candidate_id=?")
+    .bind(jobId, candidateId).first();
+}
+
+async function tailoredMaterial(access, job, locale) {
+  const language = locale === "en" ? "en" : "ar";
+  const state = await readUserState(access.db, access.user);
+  const publicId = "e-" + job.id;
+  const savedJob = state.jobs?.find(item => item.public_id === publicId || item.id === publicId);
+  const kit = savedJob && state.ghostwriter?.[savedJob.id];
+  if (!kit || kit.job_id !== savedJob.id || savedJob.title !== job.title
+      || savedJob.employer !== job.company_name || state.approvedKits?.[savedJob.id] !== true
+      || kit.quality_review?.approved !== true) return null;
+  const resume = typeof kit[language + "_resume"] === "string" ? kit[language + "_resume"].trim() : "";
+  const coverLetter = typeof kit[language + "_cover_letter"] === "string" ? kit[language + "_cover_letter"].trim() : "";
+  if (!resume || !coverLetter) return null;
+  const hash = await sha256(new TextEncoder().encode(JSON.stringify([publicId, language, resume, coverLetter])));
+  return { language, resume, coverLetter, hash };
+}
+
+async function applicationMaterials(access, jobId, locale) {
+  const existing = await existingApplication(access.db, jobId, access.user.sub);
+  if (existing) return json({ application: existing, tailored: null });
+  const job = await openApplicationJob(access.db, jobId, access.user.sub);
+  const tailored = await tailoredMaterial(access, job, locale);
+  return json({ tailored: tailored && {
+    language: tailored.language, cover_note: tailored.coverLetter, hash: tailored.hash,
+  } });
+}
+
+async function submitApplication(context, access, jobId, body) {
+  if (body.consent !== true) throw invalid("Consent to share your CV and contact details with this employer is required.");
+  const { db, user } = access;
+  const job = await openApplicationJob(db, jobId, user.sub);
+  if (await existingApplication(db, job.id, user.sub)) throw invalid("You have already applied to this job.", 409, "ALREADY_APPLIED");
+  const bucket = context.env?.RESUME_FILES;
+  const key = context.env?.FILE_ENCRYPTION_KEY;
+  if (!bucket || !key) throw invalid("Private CV storage is unavailable.", 503, "STORAGE_NOT_CONFIGURED");
+  await db.prepare(FILE_TABLE_SQL).run();
+
+  const id = crypto.randomUUID();
+  const submittedAt = new Date().toISOString();
+  const statements = [];
+  let resumeId, objectKey;
+  const note = body.cover_note ? textField(body.cover_note, 0, body.tailored_hash ? 12000 : 4000, "Cover note") : "";
+  if (body.tailored_hash) {
+    const material = await tailoredMaterial(access, job, body.tailored_language);
+    if (!material || material.hash !== body.tailored_hash) {
+      throw invalid("Review the current package for this vacancy before submitting.", 409, "TAILORED_KIT_CHANGED");
+    }
+    if (!note) throw invalid("A cover letter is required with the tailored résumé.", 400, "COVER_LETTER_REQUIRED");
+    resumeId = crypto.randomUUID();
+    objectKey = APPLICATION_RESUME_PREFIX + id + ".enc";
+    const bytes = buildDocx(material.resume, material.language);
+    const digest = await sha256(bytes);
+    const attachment = await encryptFile(bytes, key);
+    statements.push(db.prepare(`INSERT INTO resume_files
+      (id, user_id, object_key, original_name, content_type, size_bytes, sha256, encryption_version, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)`).bind(resumeId, user.sub, objectKey, "tailored-cv-" + material.language + ".docx",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document", bytes.byteLength, digest, submittedAt));
+    await bucket.put(objectKey, attachment, { httpMetadata: { contentType: "application/octet-stream" } });
+  } else {
+    resumeId = textField(body.resume_file_id, 1, 100, "CV");
+    const resume = await db.prepare("SELECT id FROM resume_files WHERE id=? AND user_id=? AND status='active' AND object_key NOT LIKE ?")
+      .bind(resumeId, user.sub, APPLICATION_RESUME_PREFIX + "%").first();
+    if (!resume) throw invalid("Upload and select your own active CV.", 400, "CV_REQUIRED");
+  }
+
+  try {
+    await db.batch([
+      ...statements,
+      db.prepare("INSERT INTO recruitment_applications(id, job_id, candidate_id, resume_file_id, cover_note, consented_at) VALUES (?, ?, ?, ?, ?, ?)")
+        .bind(id, job.id, user.sub, resumeId, note, submittedAt),
+      recruitmentEvent(db, user.sub, "application.submitted", id, { job_id: job.id }),
+    ]);
+  } catch (error) {
+    const existing = await existingApplication(db, job.id, user.sub);
+    if (existing?.id === id) return json({ ok: true, id, status: existing.status }, 201);
+    if (objectKey) await bucket.delete(objectKey).catch(() => {
+      console.error(JSON.stringify({ event: "recruitment.attachment_cleanup_failed" }));
+    });
+    if (existing) throw invalid("You have already applied to this job.", 409, "ALREADY_APPLIED");
+    throw error;
+  }
+  return json({ ok: true, id, status: "submitted" }, 201);
 }
 
 async function ownedJob(access, id) {

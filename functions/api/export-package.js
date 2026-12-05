@@ -21,7 +21,7 @@ export async function onRequestPost(context) {
     if (validation) return validation;
     const base = safeFilename(`${profile.display_name || "subscriber"}-${job.employer || "company"}-${job.title || "application"}`);
     const document = payload.document || "package";
-    if (!["package", "ar_resume", "en_resume"].includes(document) || (document !== "package" && format !== "docx")) {
+    if (!["package", "ar_resume", "en_resume", "ar_cover_letter", "en_cover_letter"].includes(document) || (document !== "package" && format !== "docx")) {
       return json({ error: "Unsupported export selection.", code: "BAD_FORMAT" }, 400);
     }
 
@@ -29,11 +29,12 @@ export async function onRequestPost(context) {
       const standalone = document !== "package";
       const content = standalone ? kit[document] : packageText(job, profile, kit);
       if (!String(content || "").trim()) {
-        return json({ error: "The selected résumé is empty.", code: "PACKAGE_REQUIRED" }, 400);
+        return json({ error: "The selected application document is empty.", code: "PACKAGE_REQUIRED" }, 400);
       }
       const language = standalone ? document.slice(0, 2) : "";
       const bytes = buildDocx(content, language);
-      const filename = standalone ? `${base}-cv-${language}` : base;
+      const kind = document.endsWith("_resume") ? "cv" : "cover-letter";
+      const filename = standalone ? `${base}-${kind}-${language}` : base;
       return new Response(bytes, {
         headers: {
           "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
