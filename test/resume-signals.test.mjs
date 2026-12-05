@@ -77,3 +77,22 @@ test("service, retail, academic and volunteer applicants keep the evidence actua
   assert.equal(arabic.target_locations, "حائل");
   assert.equal(arabic.resume_languages, "");
 });
+
+test("extracts Arabic labels with RTL controls, diacritics and Word table separators", () => {
+  const result = inferResumeSignals([
+    "\u200fالاِسْمُ الكامل：\u200f ريم ناصر يوسف | المدينة الحالية: الرياض",
+    "المسمَّى الوظيفي\tمهندسة صيانة",
+    "المهارات الفنّيّة: إدارة المخاطر، الصيانة الوقائية",
+    "اللغات: العربية – اللغة الأم، الإنجليزية – متقدم",
+    "الخبرة العملية",
+    "أشرفت على الصيانة الوقائية للمعدات الصناعية في المصنع.",
+    "أبرز الإنجازات: خفضت مدة التوقف بمقدار ١٥٪.",
+    "المؤهلات العلمية: بكالوريوس الهندسة الميكانيكية",
+  ].join("\n"));
+  assert.equal(result.display_name, "ريم ناصر يوسف");
+  assert.equal(result.target_locations, "الرياض");
+  assert.equal(result.target_roles, "مهندسة صيانة");
+  assert.equal(result.resume_skills, "إدارة المخاطر، الصيانة الوقائية");
+  assert.equal(result.resume_languages, "العربية – اللغة الأم، الإنجليزية – متقدم");
+  assert.equal(result.resume_work_examples, "خفضت مدة التوقف بمقدار ١٥٪.");
+});

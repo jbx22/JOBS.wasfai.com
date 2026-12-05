@@ -32,9 +32,9 @@ const kit = {
   quality_review: { approved: false, requirements: [], factual_risks: [], missing_evidence: [], ats_checks: [] },
 };
 
-async function mockWorkspace(page, authenticated) {
+async function mockWorkspace(page, authenticated, { original = source, draft = master } = {}) {
   const { buildDocx } = await import("../public/resume-docx.mjs");
-  const file = { name: "synthetic-engineering.docx", mimeType: docxType, buffer: Buffer.from(buildDocx(source)) };
+  const file = { name: "synthetic-engineering.docx", mimeType: docxType, buffer: Buffer.from(buildDocx(original)) };
   const metadata = { id: "synthetic-file", name: file.name, content_type: docxType, download_url: "/api/resumes/synthetic-file" };
   const trace = { uploads: 0, downloads: 0, coach: [], tailoring: [], stored: {}, unexpected: [], errors: [] };
   page.on("pageerror", error => trace.errors.push(error.message));
@@ -64,7 +64,7 @@ async function mockWorkspace(page, authenticated) {
         return route.fulfill({ body: file.buffer, contentType: docxType });
       case "/api/resume-coach":
         trace.coach.push(req.postDataJSON());
-        return trace.coach.length === 1 ? fulfill({ code: "AI_BUSY" }, 503) : fulfill(master);
+        return trace.coach.length === 1 ? fulfill({ code: "AI_BUSY" }, 503) : fulfill(draft);
       case "/api/ghostwriter":
         trace.tailoring.push(req.postDataJSON());
         return fulfill(kit);
@@ -243,4 +243,52 @@ test("mobile applicant pastes the original, reviews extracted preferences and re
   await expect(page.locator("[data-approve-uploaded-resume]")).toBeDisabled();
   await expect(page.locator("[data-resume-coach]")).toBeDisabled();
   expect(trace.errors).toEqual([]);
+});
+
+test("Arabic defaults to RTL and an Arabic Word résumé can be extracted, improved and approved", async ({ page }) => {
+  const original = [
+    "الاسم الكامل: ريم ناصر يوسف",
+    "المسمى الوظيفي: مهندسة صيانة",
+    "المدينة: الرياض",
+    "المهارات الفنية: إدارة المخاطر، الصيانة الوقائية",
+    "اللغات: العربية، الإنجليزية",
+    "الخبرة العملية",
+    "أشرفت على الصيانة الوقائية لمعدات المصنع من ٢٠١٩ إلى ٢٠٢٣.",
+    "أبرز الإنجازات: خفضت مدة التوقف بمقدار ١٥٪.",
+    "المؤهلات العلمية: بكالوريوس الهندسة الميكانيكية",
+  ].join("\n");
+  const draft = {
+    ...master,
+    ar_master_resume: original.replace("الاسم الكامل: ", "").replace("الخبرة العملية", "الخبرة المهنية") + "\nتخطيط الصيانة الوقائية للمعدات الصناعية.",
+    en_master_resume: "",
+    search_profile: {},
+  };
+  const { file, trace } = await mockWorkspace(page, true, { original, draft });
+  await page.goto("/account?lang=en");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await page.goto("/account");
+  await expect(page.locator("html")).toHaveAttribute("lang", "ar");
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await page.locator('[data-resume-kind="pdf"]').setInputFiles(file);
+  await expect(page.locator("[data-original-resume]")).toHaveValue(original);
+  for (const [field, value] of [
+    ["display_name", "ريم ناصر يوسف"],
+    ["target_roles", "مهندسة صيانة"],
+    ["target_locations", "الرياض"],
+    ["resume_skills", "إدارة المخاطر، الصيانة الوقائية"],
+    ["resume_languages", "العربية، الإنجليزية"],
+    ["resume_work_examples", "خفضت مدة التوقف بمقدار ١٥٪."],
+  ]) {
+    await expect(page.locator(`[data-profile-field="${field}"]`)).toHaveValue(value);
+  }
+  await page.locator("[data-resume-coach]").click();
+  await expect.poll(() => trace.coach.length).toBe(1);
+  await expect(page.locator("[data-resume-coach]")).toBeEnabled();
+  await page.locator("[data-resume-coach]").click();
+  await expect(page.locator('[data-master-resume="ar"]')).toHaveValue(draft.ar_master_resume);
+  await expect(page.locator('[data-master-resume="ar"]')).toHaveAttribute("dir", "rtl");
+  await page.locator("[data-approve-master-resume]").click();
+  await expect(page.locator('[data-export-master="ar"]')).toBeEnabled();
+  await expect.poll(() => trace.stored.masterResume?.ar).toBe(draft.ar_master_resume);
+  expect(trace.coach.at(-1)).toMatchObject({ locale: "ar", profile: { resume_text: original } });
 });

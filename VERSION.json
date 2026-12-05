@@ -1,7 +1,7 @@
 {
-  "current": 84,
-  "lastDescription": "Restore the four-action applicant home with responsive Arabic and English navigation",
-  "lastAt": "2026-11-29",
+  "current": 85,
+  "lastDescription": "Keep Arabic as the default and repair Arabic résumé extraction, profile autofill and coaching",
+  "lastAt": "2026-12-05",
   "history": [
     {
       "n": 1,
@@ -412,6 +412,11 @@
       "n": 84,
       "description": "Restore the four-action applicant home with responsive Arabic and English navigation",
       "at": "2026-11-29"
+    },
+    {
+      "n": 85,
+      "description": "Keep Arabic as the default and repair Arabic résumé extraction, profile autofill and coaching",
+      "at": "2026-12-05"
     }
   ]
 }
