@@ -10,10 +10,13 @@ export function authConfig(env, request) {
   const url = new URL(request.url);
   const configuredOrigin = String(env.AUTH_REDIRECT_ORIGIN || "").replace(/\/+$/, "");
   const productionOrigin = "https://jobs.wasfai.com";
+  // Use a complete pair only. Retain the previous production pair for rollback.
+  const shared = env.WASFAI_GOOGLE_CLIENT_ID === "578218447564-ju4tpurqkrmgdoqk1oumjlobkq3j9mef.apps.googleusercontent.com" &&
+    Boolean(String(env.WASFAI_GOOGLE_CLIENT_SECRET || "").trim());
   return {
     origin: configuredOrigin || (env.ENVIRONMENT === "production" ? productionOrigin : url.origin),
-    clientId: String(env.GOOGLE_CLIENT_ID || "").trim(),
-    clientSecret: String(env.GOOGLE_CLIENT_SECRET || "").trim(),
+    clientId: String(shared ? env.WASFAI_GOOGLE_CLIENT_ID : env.GOOGLE_CLIENT_ID || "").trim(),
+    clientSecret: String(shared ? env.WASFAI_GOOGLE_CLIENT_SECRET : env.GOOGLE_CLIENT_SECRET || "").trim(),
     cookieSecret: env.AUTH_COOKIE_SECRET || "",
   };
 }
