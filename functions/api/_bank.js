@@ -52,7 +52,7 @@ export async function bankCheckout(context,db,session,plan,body,order,card){
   if(!valid||order.status!=='reported')return bad();
   const proof=await digest([ref,amount,bank.iban,'SAR'].join('|'));
   const payer=await digest(ref+'|'+session.email.trim().toLowerCase());
-  const response=await fetch('https://wg3.wasfai.com/api/allocation-check',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({ref,proof,payer}),signal:AbortSignal.timeout(5000)});
+  const response=await fetch('https://wg3.wasfai.com/api/allocation-check',{method:'POST',redirect:'manual',headers:{'Content-Type':'application/json'},body:JSON.stringify({ref,proof,payer}),signal:AbortSignal.timeout(5000)});
   if(!response.ok)return bad(503);
   const result=await response.json();
   if(result.pending===true)return json({ref,amount,plan:plan.id,reported:true});
