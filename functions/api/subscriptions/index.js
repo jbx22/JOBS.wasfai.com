@@ -1,3 +1,4 @@
+import { settings, bankCheckout, openBank } from "../_bank.js";
 import { recentSubscriptionPayments } from "../_billing_history.js";
 import { getAuthenticatedUser, json, noContent } from "../_state.js";
 import { requireProtectedRequest } from "../_security.js";
@@ -33,6 +34,7 @@ export async function onRequestGet(context) {
     pending_checkout: pendingCheckout,
     authenticated: Boolean(session),
     user: session ? { email: session.email, name: session.name } : null,
+    bank_enabled: Boolean(db&&session&&await settings(context,db)),
     payment_ready: moyasarStatus(context.env || {}, context.request).configured,
     payment_gateway: publicGatewayStatus(context),
     currency: "SAR",
@@ -50,6 +52,7 @@ export async function onRequestPost(context) {
   const plan = planById(String(body.plan || ""));
   if (!plan) return json({ error: "Unknown subscription plan.", code: "BAD_PLAN", plans: publicPlans() }, 400);
   await ensureSubscriptionSchema(db);
+  if (body.bank && plan.id==="free")return json({code:"BAD_PLAN"},400);
   if (plan.id === "free") {
     await guardedUserBatch(db, session.sub, "1 = 1", [], [db.prepare(`
       INSERT INTO subscriptions(user_id, plan, status, ai_monthly_limit_usd, current_period_end, updated_at)
@@ -71,13 +74,13 @@ export async function onRequestPost(context) {
     });
   }
 
-  if (!moyasarStatus(context.env, context.request).configured) {
+  if (!body.bank && !moyasarStatus(context.env, context.request).configured) {
     return json({ code: "MOYASAR_NOT_CONFIGURED", error: "Paid checkout is temporarily unavailable." }, 503);
   }
-  return checkout(context, db, session, plan, body.renew === true ? String(body.renew_from || "") : "");
+  return checkout(context, db, session, plan, body.renew === true ? String(body.renew_from || "") : "",body);
 }
 
-async function checkout(context, db, session, plan, renewalFrom) {
+async function checkout(context, db, session, plan, renewalFrom, body) {
   await db.prepare(`CREATE TABLE IF NOT EXISTS subscription_checkout_locks (
     user_id TEXT PRIMARY KEY, claim_id TEXT NOT NULL, expires_at TEXT NOT NULL
   )`).run();
@@ -94,6 +97,9 @@ async function checkout(context, db, session, plan, renewalFrom) {
       return json({ code: "PAID_PLAN_ACTIVE", error: "You can change paid plans after your current term ends." }, 409);
     }
     const previous = await openMoyasarOrder(db, session.sub);
+    const transfer=await openBank(db,session.sub);
+    if(body.bank)return await bankCheckout(context,db,session,plan,body,transfer,previous);
+    if(transfer)return json({code:"BANK_REVIEW_REQUIRED"},409);
     if (previous) {
       const pending = await resumeCheckout(context, db, previous, plan, current);
       if (pending) return pending;
