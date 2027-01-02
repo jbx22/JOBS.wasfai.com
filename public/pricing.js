@@ -155,10 +155,54 @@ function renderPlan(plan, openLimits) {
     <p class="price"><strong>${number(plan.price_sar)}</strong> ${t("currency")} ${plan.id === "free" ? "" : t(plan.billing === "yearly" ? "yearly" : "monthly")}</p>
     <p>${t({ free: "freeInfo", gold_monthly: "goldInfo", gold_annual: "annualInfo" }[plan.id])}</p>
     <button class="btn primary" data-select-plan="${esc(plan.id)}" ${disabled ? "disabled" : ""}>${t(action)}</button>
+    ${state.bankEnabled && plan.id!=="free" && !state.pendingCheckout && action!=="afterEnd" && !verifying() ? `<button class="btn" data-bank-action="open" data-tier="${esc(plan.id)}" ${state.busy ? "disabled" : ""}>${state.locale==="ar"?"تحويل الراجحي":"Al Rajhi transfer"}</button>` : ""}
     <details data-plan-limits="${esc(plan.id)}" ${openLimits ? "open" : ""}>
       <summary>${t("full")}</summary><dl class="limits">${limitKeys.filter(([key]) => Number.isFinite(Number(plan.limits?.[key]))).map(([key,label]) => `<div><dt>${t(label)}</dt><dd>${number(plan.limits[key])}</dd></div>`).join("")}</dl>
     </details>
   </article>`;
+}
+
+function bankPanel(){
+  const ar=state.locale==="ar",order=state.bankOrder;
+  const line=(key,label,value)=>`<p>${label} <bdi dir="ltr">${esc(value)}</bdi> <button class="btn" data-copy-bank="${key}">${ar?"نسخ":"Copy"}</button></p>`;
+  const button=(action,label)=>`<button class="btn" data-bank-action="${action}" ${state.busy?"disabled":""}>${label}</button>`;
+  if(!order&&!state.bankNotice)return "";
+  const open=order?.bank&&Date.now()<order.expires;
+  return `<section tabindex="-1" class="panel feedback" data-bank-panel role="status">
+    <strong>${ar?"تحويل الراجحي":"Al Rajhi transfer"}</strong>
+    ${state.bankNotice?`<p>${esc(state.bankNotice)}</p>`:""}
+    ${order?`<h3>${t(order.plan)}</h3>
+      ${line("ref",ar?"مرجع التحويل":"Reference",order.ref)}
+      ${line("amount",t("currency"),(order.amount/100).toFixed(2))}
+      ${order.reported?`<p>${ar?"بانتظار مطابقة الإيداع. لا تحوّل مرة أخرى. عد للتحقق وتفعيل الاشتراك بعد المراجعة.":"Awaiting review. Do not pay again. Return to check and activate after review."}</p>
+        ${button("check",ar?"تحقق وفعّل":"Check and activate")}`:`
+      ${open?`<p>${esc(order.bank.beneficiary)}</p>${line("iban","IBAN",order.bank.iban)}
+      <p>${ar?"اكتب المرجع فقط في وصف التحويل وأرسل المبلغ المحدد قبل":"Use only the reference as the transfer description. Send the exact amount before"} ${esc(new Date(order.expires).toLocaleString(ar?"ar-SA":"en-GB",{timeZone:"Asia/Riyadh"}))} ${ar?"بتوقيت الرياض. التفعيل بعد المطابقة.":"Riyadh time. Activation follows review."}</p>`:
+      `<p>${ar?"لا تحوّل لهذا الطلب. إذا حوّلت مسبقًا فأبلغنا.":"Do not pay this order. Report any earlier transfer."}</p>`}
+      ${button("report",ar?"حوّلت المبلغ":"I transferred")}
+      ${button("cancel",ar?"لم أحوّل، إلغاء":"Cancel unpaid order")}`}`:""}</section>`;
+}
+let bankTimer;
+async function bankAction(action,plan){
+  if(state.busy)return;
+  const ar=state.locale==="ar";
+  state.busy=plan||state.bankOrder?.plan;state.bankNotice="";render();
+  try{
+    const result=await api("/api/subscriptions",{bank:action,plan:state.busy,ref:state.bankOrder?.ref});
+    if(result.closed||result.paid){
+      state.bankOrder=null;
+      state.bankNotice=result.paid?(ar?"تم تفعيل الاشتراك":"Subscription activated"):(ar?"أُلغي الطلب":"Order canceled");
+      await loadPlans();
+    }else{
+      state.bankOrder=result;
+      clearTimeout(bankTimer);
+      if(result.bank)bankTimer=setTimeout(()=>{if(state.bankOrder===result){result.bank=null;render()}},Math.max(0,result.expires-Date.now()));
+    }
+  }catch{
+    state.bankNotice=ar?"تعذّر التحقق. لا تكرر التحويل. راجع طلبك الحالي أو تواصل مع الدعم.":"Unable to check. Do not pay twice. Review your existing order or contact support.";
+  }finally{
+    state.busy="";render();root.querySelector("[data-bank-panel]")?.focus();
+  }
 }
 
 function renderHistory(open) {
@@ -169,8 +213,8 @@ function renderHistory(open) {
     const status = partial ? "partialRefund" : statusKey(item.status);
     return `<li><div><strong>${t(item.plan)}</strong> · ${number(item.amount_sar)} ${t("currency")}
       <span>${t("order")} <bdi>#${esc(item.id)}</bdi> · ${esc(date(item.created_at))}</span></div>
-      <div>${t(status)}${refund > 0 ? `<span>${t("refundAmount")} · ${number(refund)} ${t("currency")}</span>` : ""} ${["initiated", "creating", "onHold", "pendingInvoice", "failed"].includes(status) ? `<a class="text-link" href="/pricing/?payment=success&amp;order=${esc(item.id)}" data-check-order="${esc(item.id)}">${t("check")}</a>` : ""}</div>
-    </li>`;
+      <div>${item.bank?(state.locale==="ar"?"الراجحي · ":"Al Rajhi · "):""}${t(status)}${refund > 0 ? `<span>${t("refundAmount")} · ${number(refund)} ${t("currency")}</span>` : ""} ${!item.bank && ["initiated", "creating", "onHold", "pendingInvoice", "failed"].includes(status) ? `<a class="text-link" href="/pricing/?payment=success&amp;order=${esc(item.id)}" data-check-order="${esc(item.id)}">${t("check")}</a>` : ""}</div>
+    ${item.bank && ["pending","reported"].includes(item.status)?`<button class="btn" data-bank-action="open" data-tier="${esc(item.plan)}">${t("check")}</button>`:""}</li>`;
   }).join("")}</ol></details>`;
 }
 
@@ -217,7 +261,8 @@ function render() {
     </section>` : ""}
   ${state.cancelMessage ? `<div class="panel feedback" tabindex="-1" data-cancel-result><p role="${state.cancelMessage === "closed" ? "status" : "alert"}">${t(state.cancelMessage)} <bdi>#${esc(state.cancelResultOrder)}</bdi></p>
     ${state.cancelMessage === "cannotClose" ? `<a class="text-link" href="/pricing/?payment=success&amp;order=${esc(state.cancelResultOrder)}" data-check-order="${esc(state.cancelResultOrder)}">${t("check")}</a>` : ""}</div>` : ""}
-  ${state.live && !state.checkoutReady ? `<div class="panel feedback" role="status" data-checkout-unavailable>${t("checkoutOff")}</div>` : ""}
+  ${bankPanel()}
+  ${state.live && !state.checkoutReady && !state.bankEnabled ? `<div class="panel feedback" role="status" data-checkout-unavailable>${t("checkoutOff")}</div>` : ""}
   <section class="plans" aria-label="${t("title")}">${state.plans.map(p => renderPlan(p, limits.has(p.id))).join("")}</section>
   <section class="billing-notes"><p>${t("termPolicy")}</p><p>${t("hosted")}</p></section>
   ${renderHistory(historyOpen)}`;
@@ -241,6 +286,7 @@ async function loadPlans() {
     state.plans = data.plans.filter(p => validPlan(p.id));
     state.authenticated = data.authenticated === true;
     state.current = data.current || null;
+    state.bankEnabled = data.bank_enabled === true;
     state.checkoutReady = data.payment_ready === true;
     state.pendingCheckout = normalizePending(data.pending_checkout);
     state.recent = state.authenticated && Array.isArray(data.recent_payments) ? data.recent_payments.filter(item => validOrder(item.id) && validPlan(item.plan)).slice(0, 10) : [];
@@ -373,6 +419,12 @@ async function cancelInvoice(order) {
 root.addEventListener("click", async event => {
   const item = event.target.closest("a,button");
   if (!item) return;
+  if(item.dataset.bankAction)return bankAction(item.dataset.bankAction,item.dataset.tier);
+  if(item.dataset.copyBank){
+    const value=state.bankOrder?.[item.dataset.copyBank]||state.bankOrder?.bank?.iban;
+    if(value)try{await navigator.clipboard.writeText(item.dataset.copyBank==="amount"?(value/100).toFixed(2):value);item.textContent=state.locale==="ar"?"تم النسخ":"Copied"}catch{item.textContent=state.locale==="ar"?"انسخ يدويًا":"Copy manually"}
+    return;
+  }
   if (item.hasAttribute("data-toggle-locale")) return setLocale();
   if (item.dataset.cancelInvoice) {
     state.cancelFor = item.dataset.cancelInvoice;

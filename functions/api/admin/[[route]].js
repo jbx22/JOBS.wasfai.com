@@ -187,7 +187,7 @@ async function syncPayment(context, id) {
   const access = await requireAdmin(context, { superAdmin: true });
   if (access.error) return access.error;
   await ensureSubscriptionSchema(access.db);
-  const row = await access.db.prepare("SELECT * FROM subscription_payments WHERE id = ?").bind(id).first();
+  const row = await access.db.prepare("SELECT * FROM subscription_payments WHERE id = ? AND provider='moyasar'").bind(id).first();
   if (!row?.provider_invoice_id) return adminJson({ error: "Payment invoice was not found.", code: "NOT_FOUND" }, 404);
   const result = await reconcileMoyasarPayment(context.env, access.db, row);
   if (!result.ok) return adminJson({ error: "Payment could not be verified.", code: result.code }, result.code === "PAYMENT_VERIFICATION_FAILED" ? 409 : 503);
@@ -199,7 +199,7 @@ async function activatePayment(context, id) {
   const access = await requireAdmin(context, { superAdmin: true });
   if (access.error) return access.error;
   await ensureSubscriptionSchema(access.db);
-  const row = await access.db.prepare("SELECT id, user_id, plan, status, provider_invoice_id FROM subscription_payments WHERE id = ?").bind(id).first();
+  const row = await access.db.prepare("SELECT id, user_id, plan, status, provider_invoice_id FROM subscription_payments WHERE id = ? AND provider='moyasar'").bind(id).first();
   if (!row) return adminJson({ error: "Payment was not found.", code: "NOT_FOUND" }, 404);
   if (row.status === "paid_manual") return adminJson({ ok: true, already_activated: true });
   if (!["initiated", "on_hold"].includes(row.status)) {
