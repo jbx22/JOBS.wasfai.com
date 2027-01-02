@@ -170,6 +170,12 @@ function render() {
         <section class="content" aria-busy="${state.loading || state.saving}">${state.notice ? `<p class="alert teal" role="status">${esc(state.notice)}</p>` : ""}${state.loading ? `<div class="loading" role="status">Loading…</div>` : state.error ? `<div class="error" role="alert">${esc(state.error)}</div>` : visibleNav().length ? renderTab() : '<div class="empty">No admin sections have been assigned to this account.</div>'}</section>
       </main>
     </div>`;
+  const activity = root.querySelector('#payment-activity');
+  if (activity && state.tab === 'billing' && Array.isArray(state.billing?.payments)) {
+    mountPaymentActivity(activity,state.billing.payments.filter(p=>p.currency==='SAR').map(p=>({
+      id:String(p.id),ref:p.provider_invoice_id,detail:p.plan,label:p.status,at:p.created_at,sar:p.amount_sar
+    })),'SAR order amounts by status · latest 120 attempts · creation date, Riyadh. Refunds show original order values.');
+  }
   bind();
 }
 
@@ -245,6 +251,92 @@ function renderSubscribers() {
     </section>`;
 }
 
+// Read-only view of the records already returned by the authorized finance API.
+function mountPaymentActivity(container, records, scope, ar = false) {
+  if (!container || !Array.isArray(records)) return;
+  const w = (en,arabic) => ar ? arabic : en;
+  const fold = text => text.toLowerCase().replace(/[٠-٩۰-۹]/g, c => String(c.charCodeAt(0)%16));
+  const money = n => Number.isSafeInteger(n) ? (n/100).toFixed(2) : '—';
+  const seen = new Set();
+  const rows = records.filter(r => r.id && !seen.has(r.id) && seen.add(r.id)).map(r => {
+    const m = /^(\d+)(?:\.(\d{1,2}))?$/.exec(String(r.sar));
+    const value = m ? Number(m[1]+(m[2]||'').padEnd(2,'0')) : r.minor;
+    const time = String(r.at??'').replace(/^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)$/, '$1T$2Z');
+    const date = Number.isFinite(Date.parse(time)) ? new Date(time).toLocaleDateString('sv-SE',{timeZone:'Asia/Riyadh'}) : '';
+    return {...r,date,value:Number.isSafeInteger(value)&&value>=0 ? value : null};
+  });
+  function add(parent,tag,text) {
+    const el=document.createElement(tag);
+    if(text!=null) el.textContent=text;
+    parent.append(el);
+    return el;
+  }
+  const box=add(container,'details');
+  add(box,'summary',w('Payment activity','حركة المدفوعات')+' · '+rows.length);
+  add(box,'p',scope);
+  const search=add(box,'input');
+  search.type='search';
+  search.placeholder=w('Find reference','البحث بالمرجع');
+  search.setAttribute('aria-label',search.placeholder);
+  const status=add(box,'select');
+  status.setAttribute('aria-label',w('Status','الحالة'));
+  add(status,'option',w('All statuses','كل الحالات')).value='';
+  for(const key of new Set(rows.map(r=>r.label))) add(status,'option',key).value=key;
+  const since=add(box,'input');
+  since.type='date';
+  since.setAttribute('aria-label',w('From date · Riyadh','من تاريخ · الرياض'));
+  since.hidden=!rows.some(r=>r.date);
+  const save=add(box,'button',w('Export CSV','تصدير CSV'));
+  save.type='button';
+  const output=add(box,'div');
+  output.setAttribute('aria-live','polite');
+  let selected=[];
+  function drawActivity(){
+    output.replaceChildren();
+    const term=fold(search.value.trim());
+    selected=rows.filter(r=>(!status.value||status.value===r.label)&&r.date>=since.value&&fold([r.id,r.ref].join(' ')).includes(term));
+    save.disabled=!selected.length;
+    if(!selected.length) add(output,'p',w('No matching records','لا توجد سجلات مطابقة'));
+    const totals=new Map(), days=new Map();
+    for(const r of selected){
+      const g=totals.get(r.label)||{count:0,amount:0};
+      g.count++;
+      g.amount=g.amount===null||r.value===null ? null : g.amount+r.value;
+      totals.set(r.label,g);
+      if(r.date) days.set(r.date,(days.get(r.date)||0)+1);
+    }
+    for(const [label,g] of totals) add(output,'p',label+' ('+g.count+') · '+money(g.amount)+' SAR');
+    if(days.size){
+      add(output,'strong',w('Daily count · last 7 active days, Riyadh','العدد اليومي · آخر ٧ أيام نشاط بتوقيت الرياض'));
+      for(const [day,n] of [...days].sort(([a],[b])=>b.localeCompare(a)).slice(0,7)){
+        const row=add(output,'p',day+' · '+n+' ');
+        const bar=add(row,'progress');
+        bar.max=Math.max(...days.values()); bar.value=n; bar.setAttribute('aria-label',day);
+      }
+    }
+    for (const r of selected.slice(0,20)) {
+      const item=add(output,'details');
+      add(item,'summary',[r.date,r.id,r.label,money(r.value)+' SAR'].filter(Boolean).join(' · '));
+      add(item,'bdi',[r.ref,r.detail].filter(Boolean).join(' · ')||'—');
+    }
+    if(selected.length>20) add(output,'p',w('Showing 20 records. Export includes all matches on this page.','يظهر ٢٠ سجلاً والتصدير يشمل كل النتائج المطابقة في هذه الصفحة.'));
+  }
+  search.oninput=status.onchange=since.onchange=drawActivity;
+  save.onclick=()=>{
+    const quote=s=>{
+      const value=String(s??'').replace(/[\u0000-\u001f\u007f]/g,' ');
+      return '"'+(/^\s*[=+@-]/.test(value)?"'":'')+value.replace(/"/g,'""')+'"';
+    };
+    const csv=['record,reference,status,amount_sar,date_riyadh',...selected.map(r=>[r.id,r.ref,r.label,money(r.value),r.date].map(quote).join(','))].join('\r\n');
+    const a=document.createElement('a');
+    a.download='payment-activity.csv';
+    a.href=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  };
+  drawActivity();
+}
+
 function renderBilling() {
   const data = state.billing || {};
   const gateway = data.gateway || {};
@@ -279,6 +371,7 @@ function renderBilling() {
       </div>
     </section>
     <section class="panel">
+      <div class="panel-body" id="payment-activity"></div>
       <div class="panel-head"><h2>Transactions</h2><button class="btn" data-refresh>Refresh</button></div>
       <div class="table-wrap"><table><thead><tr><th>Customer</th><th>Plan</th><th>Order amount</th><th>Status</th><th>Moyasar invoice</th><th>Created</th><th>Actions</th></tr></thead><tbody>
         ${(data.payments || []).map((p) => `<tr>
